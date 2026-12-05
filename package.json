@@ -38,8 +38,7 @@
             "x64"
           ]
         }
-      ],
-      "publisherName": "Mono Software LGT"
+      ]
     },
     "nsis": {
       "oneClick": false,
