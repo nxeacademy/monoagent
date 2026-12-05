@@ -94,10 +94,10 @@ input[type='checkbox'] {
 
 /* Dotted blue texture (reference: Explorer panel bottom) */
 .dot-texture {
-  background-image: radial-gradient(rgba(56, 150, 255, 0.35) 1px, transparent 1.4px);
-  background-size: 9px 9px;
-  mask-image: linear-gradient(to top, black 30%, transparent 95%);
-  -webkit-mask-image: linear-gradient(to top, black 30%, transparent 95%);
+  background-image: radial-gradient(rgba(96, 180, 255, 0.5) 1.2px, transparent 1.6px);
+  background-size: 14px 14px;
+  mask-image: linear-gradient(to top, black 18%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to top, black 18%, transparent 92%);
 }
 
 /* Glassmorphism Classes — neon-glass per UI reference */

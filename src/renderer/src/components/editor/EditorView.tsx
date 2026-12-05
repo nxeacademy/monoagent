@@ -195,20 +195,22 @@ export const EditorView: React.FC = () => {
           Open a file from the explorer, select an open tab, or prompt MONOAGENT in the chatbot to build solutions.
         </p>
 
-        {/* Quick Start Action Cards — gradient CTAs per reference */}
-        <div className="relative flex items-center gap-3">
+        {/* Quick Start Action Cards — DARK GLASS buttons with glowing borders
+            (reference spec: translucent navy fill, bright coloured border +
+            outer glow, coloured icon, white bold text, ~14px radius) */}
+        <div className="relative flex items-center gap-3.5">
           <button
             onClick={handleCreateNewFile}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] hover:brightness-125 text-white border border-cyan-300/50 text-xs font-bold transition-all shadow-[0_0_25px_rgba(21,84,221,0.55)] cursor-pointer"
+            className="flex items-center gap-2.5 px-7 py-3.5 rounded-[14px] bg-[#04122e]/80 hover:bg-[#06204d]/85 text-white border-[1.5px] border-cyan-400 text-[13px] font-bold transition-all shadow-[0_0_28px_rgba(34,211,238,0.45),inset_0_0_14px_rgba(34,211,238,0.12)] cursor-pointer backdrop-blur-sm"
           >
-            <FilePlus size={14} />
+            <FilePlus size={17} className="text-cyan-300" />
             <span>Create File</span>
           </button>
           <button
             onClick={handleOpenFolder}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#7c3aed] to-[#a855f7] hover:brightness-125 text-white border border-violet-300/50 text-xs font-bold transition-all shadow-[0_0_25px_rgba(124,58,237,0.5)] cursor-pointer"
+            className="flex items-center gap-2.5 px-7 py-3.5 rounded-[14px] bg-[#150b33]/80 hover:bg-[#1d0f45]/85 text-white border-[1.5px] border-violet-400 text-[13px] font-bold transition-all shadow-[0_0_28px_rgba(167,139,250,0.45),inset_0_0_14px_rgba(124,58,237,0.15)] cursor-pointer backdrop-blur-sm"
           >
-            <FolderOpen size={14} />
+            <FolderOpen size={17} className="text-violet-200" />
             <span>Open Folder</span>
           </button>
         </div>

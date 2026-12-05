@@ -399,7 +399,7 @@ export const FloatingSettingsModal: React.FC = () => {
                         type="button"
                         onClick={handleAddKey}
                         disabled={isSavingKey || !apiKeyInput.trim()}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-mono font-semibold cursor-pointer transition-all flex items-center gap-1"
+                        className="px-3.5 py-2 rounded-xl bg-[#04160d]/85 hover:bg-[#07270f]/90 border-[1.5px] border-emerald-400/70 disabled:opacity-40 text-emerald-100 text-xs font-mono font-semibold cursor-pointer transition-all flex items-center gap-1 shadow-[0_0_14px_rgba(16,185,129,0.3)]"
                       >
                         <Plus size={12} />
                         {isSavingKey ? 'Adding...' : 'Add Key'}

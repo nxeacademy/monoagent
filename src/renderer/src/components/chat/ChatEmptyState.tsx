@@ -131,35 +131,37 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
         <span>{engineMeta.subtitle}</span>
       </p>
 
-      {/* Status Badges Strip */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 mb-4 text-[10px] font-mono max-w-sm">
-        {activeProject ? (
-          <span
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.09] text-slate-200 max-w-[160px]"
-            title={activeProject.path}
-          >
-            <Folder size={10} className="text-cyan-400 shrink-0" />
-            <span className="truncate">{activeProject.name}</span>
-          </span>
-        ) : (
+      {/* Status Badges Strip — reference: gold-glass Open Folder + green-glass pill */}
+      <div className="flex flex-wrap items-center justify-center gap-2 mb-4 text-[10px] font-mono max-w-sm">
+        {!activeProject && (
           <button
             type="button"
             onClick={handleOpenFolder}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/35 text-amber-200 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#1a1206]/85 hover:bg-[#2a1d08]/90 border-[1.5px] border-[#f5c542]/80 text-amber-100 text-[11px] font-bold shadow-[0_0_18px_rgba(203,141,0,0.4),inset_0_0_10px_rgba(203,141,0,0.12)] transition-all cursor-pointer"
             title="Open a project workspace folder"
           >
-            <FolderOpen size={10} className="shrink-0" />
+            <FolderOpen size={12} className="shrink-0 text-[#f5c542]" />
             <span>Open Folder</span>
           </button>
         )}
 
-        <span
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-cyan-300/50 bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] text-white shadow-[0_0_14px_rgba(21,84,221,0.5)] max-w-[220px]"
-          title={activeModel}
-        >
-          <Cpu size={9.5} className="shrink-0 opacity-80" />
-          <span className="truncate">{activeModel}</span>
-        </span>
+        {activeProject ? (
+          <span
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#04160d]/85 border-[1.5px] border-emerald-400/75 text-emerald-100 text-[11px] shadow-[0_0_16px_rgba(16,185,129,0.35)] max-w-[230px]"
+            title={activeProject.path}
+          >
+            <Folder size={11} className="text-emerald-300 shrink-0" />
+            <span className="truncate">{activeProject.path}</span>
+          </span>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#04160d]/85 border-[1.5px] border-emerald-400/75 text-emerald-100 text-[11px] shadow-[0_0_16px_rgba(16,185,129,0.35)] max-w-[230px]"
+            title={activeModel}
+          >
+            <Cpu size={11} className="shrink-0 text-emerald-300" />
+            <span className="truncate">{activeModel}</span>
+          </span>
+        )}
 
         {activeGoogle && (
           <button

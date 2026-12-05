@@ -18,8 +18,11 @@ Rust was measured slower and dropped, honestly recorded.
 
 ## 2. Publisher — Mono Software LGT
 `package.json`: `author.name = "Mono Software LGT"`,
-`build.copyright = "Copyright © Mono Software LGT"`,
-`build.win.publisherName = "Mono Software LGT"`, version 1.2.0.
+`build.copyright = "Copyright © Mono Software LGT"`, version 1.2.0.
+(Note: `build.win.publisherName` was initially set but removed — it is not a
+valid property in electron-builder 26's schema and failed the first v1.2.0
+Actions run; the EXE's CompanyName is derived by electron-builder from
+`author.name`, which the pipeline check below verifies on the real binary.)
 **Verification:** the Windows Actions job reads the built Setup EXE's
 `VersionInfo.CompanyName` in PowerShell and **fails the release** unless it
 equals `Mono Software LGT` (step "Verify publisher metadata"). v1.1.0 assets
@@ -121,6 +124,43 @@ tokens (`docs/UI_TOKENS.md`, extended with wave/border/glow samples: crest
   empty-workspace state) + a 18-screenshot set under `docs/ui-screens/`
   (main, settings, command center ×7, diff review, preview, chat + todo
   mid-run/completed, command palette, approval dialog).
+
+## 6. Crop-level UI correction pass (post-review, same release)
+Boss + coordinator zoom-diffed the first v1.2.0 candidate and rejected the
+buttons and Explorer. Root error: several CTAs used **solid bright gradient
+fills** where the reference uses **dark glass + glowing coloured borders**.
+Fixed exactly:
+- Hero **Create File** → dark navy glass, 1.5px bright cyan border + outer
+  glow, cyan icon, white bold text, 14px radius, tall padding. **Open
+  Folder** → dark violet glass, violet glowing border, light icon.
+- Explorer **Open Folder** → dark blue glass + cyan border + cyan icon;
+  right-card **Open Folder** → dark glass + gold border; card path/model
+  pill → dark glass + green border. Solid fills remain ONLY where the
+  reference has them (Sign In gold, active mode pill, Send teal, Home tile,
+  progress bars). Command Center primary buttons and the Settings Add Key
+  button were also converted from solid fills to the glass rule.
+- **Explorer rebuilt**: icon rail now matches the reference set/order/size —
+  large bright glowing icons (Home filled blue tile, Files, Layers, Search,
+  Source Control, Specialists/Debug, Vault, Settings gear; bottom cluster:
+  Command Center, account, folder, gold avatar) with a blue gradient
+  ambience on the rail's left edge; the old cube emblem and dim 18px icons
+  are gone. Panel background = the shared wave artwork (panel variant) with
+  brighter dotted texture; "No folder opened" icon bright cyan and larger;
+  filter input has the glowing cyan border; EXPLORER header brighter with
+  larger icons. This pass also caught and fixed a real paint-order bug: the
+  absolute wave/dot overlays painted **above** the panel's static content,
+  hiding the empty-state text/button — content layers now sit at z-10.
+- **Chat panel** crop-checked against the reference right column: Lead/Skill
+  chips, NVIDIA Core chip, gold-glass Add Key, model pill, green-ring card,
+  gold-glass Open Folder, green-glass pill, 2×2 glass-border quick cards,
+  command pills, grad-border composer with teal Send — all present.
+- Proof: zoomed side-by-side crops at identical coordinates in
+  `docs/ui-crops/` (comparison-explorer / -hero-buttons / -topbar /
+  -right-card / -chat-panel) + refreshed `docs/UI_COMPARISON.png`.
+- Release mechanics, stated plainly: an intermediate v1.2.0 release was
+  published by Actions from the pre-correction commit and existed only
+  briefly; it was deleted and v1.2.0 re-tagged on the corrected tree so the
+  version Boss receives contains these fixes. v1.1.0 was not touched.
 
 ## Quality gate
 Two consecutive clean cycles on the final tree: `tsc` (both tsconfigs) 0

@@ -4,7 +4,7 @@ import { useAgentStore } from '../../store/agentStore';
 
 const F = () => (window as any).monoagent.features;
 const btn =
-  'px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] hover:brightness-125 border border-cyan-300/40 text-white text-[11px] font-semibold transition-all shadow-[0_0_14px_rgba(21,84,221,0.35)] disabled:opacity-40 disabled:cursor-not-allowed';
+  'px-2.5 py-1.5 rounded-lg bg-[#04122e]/85 hover:bg-[#06204d]/90 border-[1.5px] border-cyan-400/70 text-cyan-100 text-[11px] font-semibold transition-all shadow-[0_0_14px_rgba(34,211,238,0.3)] disabled:opacity-40 disabled:cursor-not-allowed';
 const btnGhost =
   'px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-cyan-500/10 border border-cyan-400/25 hover:border-cyan-300/50 text-slate-200 text-[11px] font-semibold transition-colors disabled:opacity-40';
 const input =

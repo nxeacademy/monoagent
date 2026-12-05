@@ -6,10 +6,37 @@ import React from 'react';
  * violet band low-right. Colours sampled from the reference pixels
  * (docs/UI_TOKENS.md): core cyan #09FAFE, azure #1554DD / #8FB8E6, base #02112D.
  */
-export const WaveBackground: React.FC<{ variant?: 'hero' | 'app'; className?: string }> = ({
+export const WaveBackground: React.FC<{ variant?: 'hero' | 'app' | 'panel'; className?: string }> = ({
   variant = 'hero',
   className = '',
 }) => {
+  if (variant === 'panel') {
+    // Explorer/panel treatment (reference explorer background): deep-blue base
+    // with one large soft wave sweeping through the lower half.
+    return (
+      <svg className={className} viewBox="0 0 400 800" preserveAspectRatio="none" aria-hidden focusable="false">
+        <defs>
+          <linearGradient id="wp-base" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#071633" />
+            <stop offset="55%" stopColor="#04102A" />
+            <stop offset="100%" stopColor="#020A1E" />
+          </linearGradient>
+          <linearGradient id="wp-band" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#1554DD" />
+            <stop offset="55%" stopColor="#0EA5E9" />
+            <stop offset="100%" stopColor="#1554DD" />
+          </linearGradient>
+          <filter id="wp-blur" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="26" />
+          </filter>
+        </defs>
+        <rect width="400" height="800" fill="url(#wp-base)" />
+        <path d="M-40 500 C 90 410, 210 630, 460 505 L 460 840 L -40 840 Z" fill="url(#wp-band)" opacity="0.3" filter="url(#wp-blur)" />
+        <path d="M-40 605 C 110 535, 240 700, 460 605 L 460 840 L -40 840 Z" fill="#7C3AED" opacity="0.13" filter="url(#wp-blur)" />
+        <path d="M-40 500 C 90 410, 210 630, 460 505" fill="none" stroke="#38BDF8" strokeWidth="2" opacity="0.32" />
+      </svg>
+    );
+  }
   const uid = variant;
   return (
     <svg

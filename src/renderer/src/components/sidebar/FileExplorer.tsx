@@ -22,6 +22,7 @@ import { useAgentStore } from '../../store/agentStore';
 import { FileContextMenu } from './FileContextMenu';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { FileIcon } from './FileIcon';
+import { WaveBackground } from '../WaveBackground';
 
 type GitBadgeType = 'modified' | 'added' | 'untracked';
 
@@ -799,23 +800,25 @@ export const FileExplorer: React.FC = () => {
   const matchCount = filterQuery.trim() ? countMatches(fileTree, filterQuery) : 0;
 
   return (
-    <div className="relative flex flex-col h-full bg-[#080d19]/95 backdrop-blur-xl select-none text-slate-200">
-      {/* Dotted blue texture at the panel bottom (per UI reference) */}
-      <div className="dot-texture absolute bottom-0 left-0 right-0 h-44 pointer-events-none opacity-60" aria-hidden />
+    <div className="relative flex flex-col h-full bg-[#04102A] backdrop-blur-xl select-none text-slate-200 overflow-hidden">
+      {/* Wave background sweeping through the panel (per UI reference) */}
+      <WaveBackground variant="panel" className="absolute inset-0 w-full h-full pointer-events-none" />
+      {/* Bright dotted texture rising from the bottom (per UI reference) */}
+      <div className="dot-texture absolute bottom-0 left-0 right-0 h-[38%] pointer-events-none" aria-hidden />
       {/* VS Code Explorer Top Bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/[0.07] bg-[#060a14]/90 shrink-0">
-        <span className="text-[11px] font-bold tracking-wider text-slate-300 uppercase">
+      <div className="relative flex items-center justify-between px-3 py-2 border-b border-cyan-400/15 bg-[#060a14]/60 shrink-0 z-10">
+        <span className="text-[12px] font-bold tracking-[0.14em] text-slate-100 uppercase">
           Explorer
         </span>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={handleOpenFolder}
-            className="p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/[0.06] rounded transition-colors cursor-pointer"
+            className="p-1 text-cyan-200 hover:text-cyan-100 hover:bg-cyan-400/10 rounded transition-colors cursor-pointer"
             title="Open Folder..."
           >
-            <FolderOpen size={13} />
+            <FolderOpen size={16} />
           </button>
           {activeFilePath && (
             <button
@@ -824,7 +827,7 @@ export const FileExplorer: React.FC = () => {
               className="p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/[0.06] rounded transition-colors cursor-pointer"
               title="Reveal Active File in Explorer"
             >
-              <Crosshair size={12} />
+              <Crosshair size={15} />
             </button>
           )}
           <button
@@ -839,21 +842,21 @@ export const FileExplorer: React.FC = () => {
               compactFolders ? 'Compact Folders: ON (Click to disable)' : 'Compact Folders: OFF'
             }
           >
-            <FolderKanban size={12} />
+            <FolderKanban size={15} />
           </button>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="px-2 py-1.5 border-b border-white/[0.06] shrink-0">
+      <div className="relative z-10 px-2 py-1.5 border-b border-white/[0.06] shrink-0">
         <div className="relative flex items-center">
-          <Search size={11} className="absolute left-2 text-slate-500 pointer-events-none" />
+          <Search size={13} className="absolute left-2 text-cyan-300/80 pointer-events-none" />
           <input
             type="text"
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
             placeholder="Filter files…"
-            className="w-full h-7 bg-[#050811]/90 border border-white/[0.08] focus:border-cyan-500/60 rounded-lg pl-6 pr-12 text-[11.5px] text-slate-200 placeholder-slate-500 focus:outline-none transition-colors"
+            className="w-full h-8 bg-[#030a1c]/85 border-[1.5px] border-cyan-400/45 focus:border-cyan-300 rounded-lg pl-7 pr-12 text-[11.5px] text-slate-100 placeholder-slate-400 focus:outline-none transition-all shadow-[0_0_14px_rgba(34,211,238,0.22)]"
           />
           {filterQuery && (
             <div className="absolute right-1.5 flex items-center gap-1">
@@ -874,7 +877,7 @@ export const FileExplorer: React.FC = () => {
 
       {/* Collapsible OPEN EDITORS Section */}
       {openFiles.length > 0 && (
-        <div className="border-b border-white/[0.06] shrink-0">
+        <div className="relative z-10 border-b border-white/[0.06] shrink-0">
           <div
             onClick={() => setOpenEditorsCollapsed(!openEditorsCollapsed)}
             className="h-6 flex items-center justify-between px-2 text-[10.5px] font-bold tracking-wider text-slate-400 uppercase hover:bg-white/[0.03] cursor-pointer"
@@ -988,14 +991,15 @@ export const FileExplorer: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="p-4 text-xs text-slate-400 text-center flex flex-col items-center gap-2 my-auto">
-          <FolderOpen size={24} className="text-slate-600" />
-          <span>No folder opened</span>
+        <div className="relative z-10 p-4 text-xs text-slate-400 text-center flex flex-col items-center gap-2 my-auto">
+          <FolderOpen size={46} className="text-cyan-300 drop-shadow-[0_0_14px_rgba(34,211,238,0.65)]" />
+          <span className="text-slate-200 text-[12.5px]">No folder opened</span>
           <button
             type="button"
             onClick={handleOpenFolder}
-            className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] hover:brightness-125 text-white border border-cyan-300/50 shadow-[0_0_16px_rgba(21,84,221,0.5)] text-[11px] font-semibold transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#04122e]/85 hover:bg-[#06204d]/90 text-white border-[1.5px] border-cyan-400 shadow-[0_0_22px_rgba(34,211,238,0.45),inset_0_0_12px_rgba(34,211,238,0.12)] text-[12px] font-bold transition-all cursor-pointer"
           >
+            <FolderOpen size={15} className="text-cyan-300" />
             Open Folder
           </button>
         </div>
@@ -1054,7 +1058,7 @@ export const FileExplorer: React.FC = () => {
               handleMoveNode(srcPath, activeProject.path);
             }
           }}
-          className="flex-1 overflow-y-auto overflow-x-hidden py-0.5 focus:outline-none"
+          className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden py-0.5 focus:outline-none"
         >
           {sortedRoot.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500 flex flex-col items-center gap-2 my-auto">

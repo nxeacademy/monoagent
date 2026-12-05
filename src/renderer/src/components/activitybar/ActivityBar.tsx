@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import {
-  FolderTree,
+  Files,
   Search,
   GitBranch,
-  BrainCircuit,
-  Bot,
+  Archive,
+  Bug,
   Rocket,
   Settings,
   FolderOpen,
@@ -20,6 +20,12 @@ interface ActivityBarProps {
   engineOnline: boolean;
 }
 
+/**
+ * Icon rail matching Boss's UI reference: large bright glowing icons —
+ * Home (filled blue tile) · Files · Layers · Search · Source Control ·
+ * Debug/Specialists · Vault · Settings; bottom cluster: Command Center,
+ * account, open-folder, gold avatar (About).
+ */
 export const ActivityBar: React.FC<ActivityBarProps> = ({ engineOnline }) => {
   const {
     activeSidebarTab,
@@ -44,124 +50,111 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({ engineOnline }) => {
   };
 
   const navItems = [
-    { id: 'files', label: 'File Explorer', icon: FolderTree },
-    { id: 'intel', label: 'Project Intelligence', icon: Layers },
+    { id: 'files', label: 'Files', icon: Files },
+    { id: 'intel', label: 'Project Intelligence (Layers)', icon: Layers },
     { id: 'search', label: 'Search Codebase', icon: Search },
     { id: 'git', label: 'Source Control & Diffs', icon: GitBranch },
-    { id: 'memory', label: 'Memory Vault', icon: BrainCircuit },
-    { id: 'specialists', label: 'Autonomous Specialists', icon: Bot },
-    { id: 'command', label: 'Agent Command Center', icon: Rocket },
-    { id: 'settings', label: 'Settings & Models', icon: Settings },
+    { id: 'specialists', label: 'Autonomous Specialists & Debug', icon: Bug },
+    { id: 'memory', label: 'Memory Vault', icon: Archive },
   ] as const;
 
-  return (
-    <aside className="w-13 bg-[#050811] border-r border-white/[0.06] flex flex-col items-center py-3 justify-between select-none z-20">
-      <div className="flex flex-col items-center gap-2.5 w-full">
-        {/* Authentic Glowing Apple/Pixel Squircle Brand Emblem */}
-        <div
-          onClick={() => setShowAbout(true)}
-          className="relative w-9 h-9 rounded-2xl flex items-center justify-center mb-2 cursor-pointer group shadow-[0_0_20px_rgba(6,182,212,0.25)] transition-all hover:scale-105"
-          title="MONOAGENT Studio (Autonomous 10th-Gen) — Click for Creator & Studio Info"
-        >
-          {/* Ambient Outer Glow */}
-          <div className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-cyan-500/30 via-indigo-500/20 to-purple-600/30 blur-md group-hover:blur-lg transition-all" />
-          
-          {/* Glass Base */}
-          <div className="relative w-9 h-9 rounded-2xl bg-[#090f1d]/90 border border-cyan-400/40 group-hover:border-cyan-300/70 flex items-center justify-center transition-all shadow-inner backdrop-blur-md">
-            <svg
-              className="w-5 h-5 text-cyan-300 group-hover:text-cyan-200 transition-colors drop-shadow-[0_0_6px_rgba(6,182,212,0.6)]"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polygon points="12 2 2 7 2 17 12 22 22 17 22 7 12 2" />
-              <polyline points="2 7 12 12 22 7" />
-              <polyline points="12 22 12 12" />
-            </svg>
-            <div className="absolute 0.5 -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#050811] shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-          </div>
-        </div>
+  const iconBtn =
+    'w-10 h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer relative';
+  const iconIdle =
+    'text-[#a8d8f0] hover:text-white hover:bg-cyan-400/10 drop-shadow-[0_0_7px_rgba(56,189,248,0.45)]';
+  const iconActive =
+    'text-cyan-100 bg-cyan-400/20 border border-cyan-300/60 shadow-[0_0_16px_rgba(34,211,238,0.4)]';
 
-        {/* Home (reference: blue square, top of the bar) */}
+  return (
+    <aside className="relative w-[52px] bg-gradient-to-b from-[#071633] via-[#050B1D] to-[#03050D] border-r border-cyan-400/15 flex flex-col items-center py-3 justify-between select-none z-20 overflow-hidden">
+      {/* Blue gradient ambience on the rail's left edge (reference) */}
+      <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-cyan-400/70 via-[#1554dd]/40 to-violet-500/50 pointer-events-none" />
+      <div className="absolute -left-6 top-16 w-12 h-64 bg-[#1554dd]/25 blur-2xl rounded-full pointer-events-none" />
+
+      <div className="relative flex flex-col items-center gap-2 w-full">
+        {/* Home — filled blue glowing tile (reference top icon) */}
         <button
           onClick={() => {
             setActiveSidebarTab('files');
             setLayoutMode('code');
           }}
-          className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
-            activeSidebarTab === 'files' && layoutMode === 'code'
-              ? 'text-white bg-gradient-to-br from-[#1554dd] to-[#0ea5e9] border border-cyan-300/50 shadow-[0_0_16px_rgba(21,84,221,0.55)]'
-              : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
+          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
+            layoutMode === 'code'
+              ? 'text-white bg-gradient-to-br from-[#1554dd] to-[#0ea5e9] border border-cyan-300/60 shadow-[0_0_18px_rgba(21,84,221,0.65)]'
+              : 'text-[#a8d8f0] hover:text-white hover:bg-cyan-400/10'
           }`}
           title="Home — Explorer & Code"
         >
-          <Home size={18} />
+          <Home size={21} />
         </button>
 
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = item.id === 'settings' ? isSettingsModalOpen : activeSidebarTab === item.id;
+          const isActive = activeSidebarTab === item.id;
           return (
             <button
               key={item.id}
-              onClick={() => {
-                if (item.id === 'settings') {
-                  openSettingsModal();
-                } else {
-                  setActiveSidebarTab(item.id);
-                }
-              }}
-              className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all cursor-pointer relative ${
-                isActive
-                  ? 'text-cyan-200 bg-cyan-500/20 border border-cyan-400/35 shadow-[0_0_15px_rgba(6,182,212,0.22)]'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
-              }`}
+              onClick={() => setActiveSidebarTab(item.id)}
+              className={`${iconBtn} ${isActive ? iconActive : iconIdle}`}
               title={item.label}
             >
-              <Icon size={18} />
+              <Icon size={21} />
               {isActive && (
-                <div className="absolute left-0 top-2 bottom-2 w-0.5 bg-gradient-to-b from-cyan-400 to-indigo-500 rounded-r shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
+                <div className="absolute left-0 top-2 bottom-2 w-0.5 bg-gradient-to-b from-cyan-300 to-indigo-400 rounded-r shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
               )}
             </button>
           );
         })}
+
+        {/* Settings (gear) — opens the Settings modal */}
+        <button
+          onClick={() => openSettingsModal()}
+          className={`${iconBtn} ${isSettingsModalOpen ? iconActive : iconIdle}`}
+          title="Settings & Models"
+        >
+          <Settings size={21} />
+        </button>
       </div>
 
-      <div className="flex flex-col items-center gap-3">
+      <div className="relative flex flex-col items-center gap-2.5">
+        <button
+          onClick={() => setActiveSidebarTab('command')}
+          className={`${iconBtn} ${activeSidebarTab === 'command' ? iconActive : iconIdle}`}
+          title="Agent Command Center"
+        >
+          <Rocket size={20} />
+        </button>
+
         <button
           type="button"
           onClick={openAccountModal}
-          className="relative w-9 h-9 flex items-center justify-center rounded-xl text-slate-400 hover:text-sky-300 hover:bg-white/[0.06] transition-all cursor-pointer"
+          className={`relative ${iconBtn} ${iconIdle}`}
           title="Google & AI Accounts Sign-In Hub"
         >
-          <UserCircle2 size={18} />
+          <UserCircle2 size={21} />
           {googleStatus.accounts.length > 0 && (
             <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#050811]" />
           )}
         </button>
 
-        <button
-          onClick={handleOpenFolder}
-          className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-400 hover:text-cyan-300 hover:bg-white/[0.06] transition-all cursor-pointer"
-          title="Open Project Folder"
-        >
-          <FolderOpen size={18} />
+        <button onClick={handleOpenFolder} className={`${iconBtn} ${iconIdle}`} title="Open Project Folder">
+          <FolderOpen size={21} />
         </button>
 
-        {/* NVIDIA Engine Status */}
-        <div
-          className="w-6 h-6 flex items-center justify-center cursor-pointer"
-          title={`NVIDIA Engine: ${engineOnline ? 'Key configured & active' : 'Add an NVIDIA API key in Settings'}`}
+        {/* Gold avatar — About / studio info (reference bottom gold dot) */}
+        <button
+          onClick={() => setShowAbout(true)}
+          className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#f5c542] to-[#cb8d00] border border-amber-200/70 shadow-[0_0_14px_rgba(203,141,0,0.55)] flex items-center justify-center text-[11px] font-black text-[#231a00] cursor-pointer hover:brightness-110 transition-all"
+          title="MONOAGENT Studio — About"
         >
-          {engineOnline ? (
-            <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-          ) : (
-            <div className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-4 ring-amber-400/20" />
-          )}
-        </div>
+          M
+          <span
+            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#050811] ${
+              engineOnline ? 'bg-emerald-400' : 'bg-amber-400'
+            }`}
+            title={`NVIDIA Engine: ${engineOnline ? 'Key configured & active' : 'Add an NVIDIA API key in Settings'}`}
+          />
+        </button>
       </div>
 
       <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} />
