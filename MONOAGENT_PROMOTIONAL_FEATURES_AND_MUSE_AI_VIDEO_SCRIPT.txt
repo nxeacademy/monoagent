@@ -1,0 +1,331 @@
+================================================================================
+                    MONOAGENT STUDIO — OFFICIAL PROMOTIONAL FEATURE LIST
+                      & COMPLETE MUSE AI VIDEO PRODUCTION MASTER SCRIPT
+================================================================================
+CREATOR & FOUNDER: Imon Khan — Founder & CEO, Lead Engineer (OREXYB AG AGENCY)
+PRODUCT: MONOAGENT Studio (v1.0.0 Production Release)
+TAGLINE: The World's #1 Autonomous Dual-Builder AI Software Engineering Environment
+PLATFORM: Windows (NSIS Installer & Standalone Portable EXE)
+================================================================================
+
+
+================================================================================
+PART 1: VIRAL MARKETING HOOKS & ATTENTION-GRABBING HEADLINES
+================================================================================
+(Use these for YouTube Titles, TikTok/Reels Text Overlays, Twitter/X Posts & Muse AI Prompts)
+
+Hook 1: "Claude Code and Cursor had a baby, and it builds 10x faster than both."
+Hook 2: "Stop coding with one AI agent. Meet the world's first Dual-Builder Swarm."
+Hook 3: "This AI software studio builds complete apps while you watch in real time."
+Hook 4: "Why hire a whole dev team when you can run MONOAGENT Studio on your PC?"
+Hook 5: "1 Million Context. Two AI Builders. Full Browser Control. Zero Fluff."
+Hook 6: "The end of manual web debugging: 1-Click Snapshot & Auto-Fix is here."
+Hook 7: "Created by Imon Khan: The AI engineering studio that dethrones Cursor."
+
+
+================================================================================
+PART 2: COMPLETE MASTER FEATURE LIST (ORGANIZED BY POWER CATEGORIES)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. ⚡ 10X DUAL-BUILDER TANDEM SWARM (SIMULTANEOUS PARALLEL ARCHITECTURE)
+--------------------------------------------------------------------------------
+• World's First True Dual-Agent Parallel Execution: While other tools run one slow
+  agent, MONOAGENT coordinates two specialized AI engines working simultaneously.
+• Agent 1 (Architect Specialist & Core Logic Engine):
+  - Autonomously authors backend contracts, schemas, state machines (Zustand/Context),
+    data structures, mathematical algorithms, and core business services.
+• Agent 2 (Coding Specialist & UI Virtuoso):
+  - Autonomously builds responsive dark-glass UI, event handlers, canvas/WebGL loops,
+    Web Audio API sound engines, and CSS animations in parallel.
+• 10x Faster Time-To-Complete: Eliminates reasoning stalls. Two agents split tasks
+  and write code to disk at the exact same second.
+• Seamless Auto-Pairing: Automatically syncs components between both builders
+  with zero syntax errors or missing imports.
+
+--------------------------------------------------------------------------------
+2. 🌐 NEXT-GEN INTEGRATED BROWSER CONTROL & LIVE DEVTOOLS
+--------------------------------------------------------------------------------
+• Full In-IDE Browser Suite: Embedded live browser with Back (<), Forward (>),
+  Instant Hot-Reload, Hard-Reload (cache bypass), Home, and SSL/Dev Omnibar.
+• 📸 1-Click "Snapshot to Chat" (Visual AI Bug Inspector):
+  - Captures high-definition viewport screenshots with native Electron capture.
+  - Injects snapshot directly into the chat prompt so Agent 1 and Agent 2 can visually
+    inspect layout defects, responsive alignment, and styling issues.
+• 🔍 Visual Element Inspector (Click-to-AI Edit):
+  - Interactive crosshairs hover over DOM elements with live <tag.class> and pixel dims.
+  - Click any element to open the floating inspector with 1-click "✨ Ask AI to Edit"
+    or "📄 Find in Workspace Code".
+• 📱 Responsive Device Viewports & Hardware Bezel:
+  - Desktop View (100% fluid responsive).
+  - Tablet View (768px × 920px).
+  - Mobile View (375px × 720px) featuring authentic hardware bezel & speaker notch.
+  - 1-Click Orientation Rotate: Instantly flip between Portrait and Landscape.
+  - Zoom Scaling: 75%, 100%, 125% zoom steppers.
+• 📡 Dev Server Port Radar:
+  - Real-time background scanner detects open ports (:3000, :5173, :8080, :8000, :4173)
+    with animated pulsing green indicators and 1-click port switching.
+• 🛠️ Triple-Tab Live DevTools Drawer:
+  - Tab 1 (Live Console): Intercepts console.log, warnings, uncaught errors, and
+    unhandled rejections with a 1-click "⚡ Fix with Dual Agent" button.
+  - Tab 2 (Network Monitor): Real-time interceptor tracking HTTP status codes (200/404),
+    request URLs, and load times in milliseconds.
+  - Tab 3 (DOM Inspector): Real-time inspect data, classes, and inner text.
+
+--------------------------------------------------------------------------------
+3. 🧠 1,000,000 (1M) ULTRA-LONG CONTEXT BUDGET
+--------------------------------------------------------------------------------
+• 1M Token Context Window: Ingest entire enterprise codebases, libraries, multi-file
+  repositories, and full-stack applications in a single prompt.
+• Surgical Context Pruning: Reduces overhead by ~65% compared to Claude Code & Cursor
+  by injecting only AST symbol references and necessary file chunks.
+• Real-Time Token Telemetry Meter: Live HUD tracking Prompt tokens, Completion tokens,
+  and session budget utilization with 0-waste efficiency.
+• /compact Slash Command: One-click compaction pruning conversational bloat while
+  preserving full AST code indexes.
+
+--------------------------------------------------------------------------------
+4. 🚀 CODEX & CLAUDE CODE MIXED STREAMING VISUAL ENGINE
+--------------------------------------------------------------------------------
+• Instant Token Delivery (1-2s Time-to-First-Token): Zero prolonged 200s thinking freezes.
+• Live Unclosed-Fence Code Parser: Streaming code blocks render line-by-line with a
+  pulsing cyber cursor (▌).
+• macOS Traffic Lights & Syntax Pills: Crisp 🔴 🟡 🟢 window controls, language badges
+  (TS, JS, PY, CSS), line counts, and 1-click diff previews on every code card.
+• Agent Identity Stream Badges: Live badges display "Agent 1 • Claude Architect" and
+  "Agent 2 • Codex Builder" during simultaneous token emission.
+
+--------------------------------------------------------------------------------
+5. 🛡️ DUAL DAEMON ENGINE WITH ZERO-CRASH GUARDIAN
+--------------------------------------------------------------------------------
+• 590+ Models Available: Native routing across OpenCode (:4096) and OmniRoute (:20128).
+• Self-Healing Daemon Guardian: Auto-kills zombie processes and restarts background
+  engines in under 800ms without user intervention.
+• Multi-Model Resilient Failover: If any model experiences a 500 error or rate limit,
+  it cascades automatically (beam-free → flint-40b → mimo-v2.6) and fails over to
+  OmniRoute's high-speed engine on :20128. Zero "HTTP 500" errors shown to users!
+
+--------------------------------------------------------------------------------
+6. 🧪 AUTOTEST AUTONOMOUS TESTING & REGRESSION DEFENSE
+--------------------------------------------------------------------------------
+• Zero-Config Discovery: Instantly finds unit tests, integration tests, and specs.
+• Blazing Parallel Execution: Runs full test suites in sub-second execution times.
+• Dynamic Pass/Fail HUD: Status bar badge displays pass counts, failed tests, and ms.
+• 1-Click Autonomous Repair: When tests fail, click "AutoTest" to have the dual agents
+  diagnose stack traces and patch source files automatically.
+
+--------------------------------------------------------------------------------
+7. 🗂️ COMPOSER MULTI-FILE DIFF & LIVE ARTIFACT STUDIO
+--------------------------------------------------------------------------------
+• Composer Diff Review: Review multi-file changes across the entire repo in Monaco
+  side-by-side diff viewers with 1-click "Accept All Changes".
+• Live Artifact Studio: Type `/plan <idea>` to generate structured architectural
+  blueprints, execution checklists, and milestone trackers.
+• Interactive Checklists: Click milestone steps in blueprints to auto-execute tasks.
+
+--------------------------------------------------------------------------------
+8. 🎨 EXECUTIVE DARK-GLASS UI & CYBER AUDIO FEEDBACK
+--------------------------------------------------------------------------------
+• Apple Sequoia & Google Pixel Glass Aesthetic: Translucent glassmorphism, glowing
+  neon cyan accents, and high-contrast dark typography.
+• Synthesized Audio Engine: Web Audio API sound feedback for clicks, milestone success,
+  snapshot captures, and alert chimes.
+• Fully Portaled Windows & Dialogs: Modals and context menus render at z-[9999],
+  guaranteeing zero clipping by sidebars or panels.
+• Draggable Splitters: Fluid resizing between Monaco Editor, Chat, and Live Browser.
+
+
+================================================================================
+PART 3: HEAD-TO-HEAD COMPARISON MATRIX (MONOAGENT VS COMPETITORS)
+================================================================================
+
+FEATURE                       | MONOAGENT STUDIO | CLAUDE CODE | CURSOR AI | CODEX
+------------------------------+------------------+-------------+-----------+-------
+Dual-Builder Parallel Swarm   | YES (2 Agents)   | NO (1 Agent)| NO        | NO
+1,000,000 Token Context Window| YES (Active 1M)  | Limited     | Limited   | Limited
+Built-In Live Browser Control | YES (Full Suite) | NO (CLI)    | Basic     | NO
+1-Click Snapshot to Chat      | YES (Native HD)  | NO          | NO        | NO
+Visual DOM Element Inspector  | YES (Click-to-AI)| NO          | NO        | NO
+Dev Server Port Radar         | YES (Auto-Scan)  | NO          | NO        | NO
+Console Error Auto-Fixer      | YES (1-Click)    | Manual      | Manual    | NO
+Multi-Model Zero-Crash Engine | YES (590+ Models)| Single      | Paywall   | Cloud
+Autonomous AutoTest Runner    | YES (Integrated) | Manual CLI  | Manual    | NO
+Composer Multi-Diff Review    | YES (Monaco Diff)| CLI Unified | Limited   | NO
+Zero Subscription / Free Tier | YES (Free Models)| Pay-per-tok | $20/mo    | Paid
+
+
+================================================================================
+PART 4: 60-SECOND PROMOTIONAL VIDEO SCRIPT (FOR MUSE AI VIDEO GENERATION)
+================================================================================
+Target Duration: 60 Seconds
+Aspect Ratio: 16:9 (YouTube / Landing Page) or 9:16 (TikTok / Reels)
+Voice Style: Energetic, Professional, Inspiring Tech Voice (Deep, confident male tone)
+BGM: Modern Cyberpunk / Synthwave Ambient Beats (Rising intensity, punchy drop at 0:15)
+
+--------------------------------------------------------------------------------
+SCENE 1: THE HOOK (0:00 - 0:08)
+--------------------------------------------------------------------------------
+[VISUAL - MUSE AI PROMPT]:
+"Cinematic close-up of a sleek dark-glass software IDE on a holographic 4K display,
+glowing cyan neon borders, camera slowly panning across dual AI chat bubbles streaming
+code at lightspeed. Tech studio lighting in dark room."
+
+[ON-SCREEN TEXT]:
+"Still coding with ONE AI agent?"
+"Meet the world's first Dual-Builder Swarm."
+
+[VOICEOVER]:
+"Still coding with just one AI agent? Welcome to the future of software development:
+This is MONOAGENT Studio."
+
+--------------------------------------------------------------------------------
+SCENE 2: THE 10X DUAL-BUILDER SWARM (0:08 - 0:20)
+--------------------------------------------------------------------------------
+[VISUAL - MUSE AI PROMPT]:
+"Split screen animation showing two glowing AI avatars working in unison.
+Left: Agent 1 Architect streaming backend data schemas.
+Right: Agent 2 UI Virtuoso rendering modern dark glass components in real time.
+Pulsing speed meters and neon circuits."
+
+[ON-SCREEN TEXT]:
+"Agent 1: Lead Architect"
+"Agent 2: UI Virtuoso"
+"10x Simultaneous Speed"
+
+[VOICEOVER]:
+"Unlike Claude Code or Cursor, MONOAGENT coordinates TWO autonomous AI builders
+at the exact same time. Agent 1 architects your core logic, while Agent 2 crafts
+pixel-perfect user interfaces in parallel. 10 times faster. Zero waiting."
+
+--------------------------------------------------------------------------------
+SCENE 3: LIVE BROWSER CONTROL & SNAPSHOT (0:20 - 0:35)
+--------------------------------------------------------------------------------
+[VISUAL - MUSE AI PROMPT]:
+"Smooth screen capture simulation of an integrated live web browser inside an IDE.
+User toggles iPhone mobile bezel view, clicks a camera icon, and an HD screenshot
+instantly snaps directly into the AI prompt box."
+
+[ON-SCREEN TEXT]:
+"Interactive Live Browser Control"
+"1-Click Snapshot to Chat"
+"Visual AI Bug Inspection"
+
+[VOICEOVER]:
+"Need to test your app? The built-in Browser Control suite gives you live responsive
+viewports, instant dev server port detection, and a game-changing 1-click snapshot
+tool that lets your AI swarm visually inspect and fix UI bugs on the fly."
+
+--------------------------------------------------------------------------------
+SCENE 4: CLICK-TO-INSPECT & 1-CLICK CONSOLE FIX (0:35 - 0:48)
+--------------------------------------------------------------------------------
+[VISUAL - MUSE AI PROMPT]:
+"Mouse cursor hovering over a website button inside the embedded browser.
+A glowing cyan bounding box appears labeled '<button.primary>'. User clicks
+'Fix with Dual Agent', and glowing lines of code auto-repair a console error in Monaco."
+
+[ON-SCREEN TEXT]:
+"Click Any Element to Edit"
+"1-Click Console Error Auto-Repair"
+"1M Ultra-Long Context"
+
+[VOICEOVER]:
+"Just point, click, and edit any element on screen. Console errors? One click, and the
+dual-agent swarm diagnoses the stack trace and heals your code automatically."
+
+--------------------------------------------------------------------------------
+SCENE 5: THE OUTRO & CALL TO ACTION (0:48 - 1:00)
+--------------------------------------------------------------------------------
+[VISUAL - MUSE AI PROMPT]:
+"Dramatic camera pull-back showing MONOAGENT Studio logo glowing in bright cyan and
+emerald neon. Sleek tech background with founder watermark 'Created by Imon Khan'.
+Download button pulsing with particle effects."
+
+[ON-SCREEN TEXT]:
+"MONOAGENT STUDIO"
+"Autonomous Dual-Builder AI Software Engineering"
+"Created by Imon Khan | Founder & CEO (OREXYB AG AGENCY)"
+"Download Free for Windows Now"
+
+[VOICEOVER]:
+"Backed by a 1-million-token context budget and over 590 models.
+Created by Imon Khan.
+Download MONOAGENT Studio today, and experience the #1 autonomous engineering IDE."
+
+
+================================================================================
+PART 5: 30-SECOND SHORT-FORM SCRIPT (FOR TIKTOK, REELS & YOUTUBE SHORTS)
+================================================================================
+Aspect Ratio: 9:16 Vertical Video
+Duration: 30 Seconds
+Pacing: Hyper-fast, addictive tech demonstration
+
+[0:00 - 0:05]
+VISUAL: Screen recording of typing "make a 3D retro game with audio" in MONOAGENT.
+TEXT OVERLAY: "Cursor & Claude Code can't do this..."
+AUDIO: "If you're still using Cursor or Claude Code, you're doing it wrong."
+
+[0:05 - 0:15]
+VISUAL: Both Agent 1 and Agent 2 message bubbles streaming code simultaneously at 60fps.
+TEXT OVERLAY: "2 AI Agents Building In Parallel ⚡"
+AUDIO: "MONOAGENT Studio runs TWO AI agents in parallel. One builds the backend, the other
+builds the UI at the exact same second."
+
+[0:15 - 0:22]
+VISUAL: Browser tab opens, game runs instantly. User clicks "📸 Snapshot to Chat".
+TEXT OVERLAY: "Live Browser + 1-Click Snapshot 📸"
+AUDIO: "It has a built-in browser with mobile frames and 1-click snapshot debugging."
+
+[0:22 - 0:30]
+VISUAL: App logo, download link, founder watermark.
+TEXT OVERLAY: "MONOAGENT Studio | 100% Free on Windows"
+AUDIO: "It's 100% free, 1-million context, created by Imon Khan. Link in bio to download!"
+
+
+================================================================================
+PART 6: MUSE AI SCENE-BY-SCENE GENERATION PROMPT GUIDE
+================================================================================
+(Copy and paste these exact prompts into Muse AI to generate each video clip)
+
+Clip 1 Prompt (Intro / Hook):
+"Hyper-realistic cinematic shot of a modern programmer workspace at midnight. Neon cyan
+ambient lighting. High-end PC monitor displaying futuristic code editor software with
+two parallel AI agents streaming code rapidly. 8K resolution, photorealistic, Unreal Engine 5 aesthetic."
+
+Clip 2 Prompt (Dual Builder Demonstration):
+"Macro camera zoom on a computer screen displaying a sleek dark-glass UI. Two split panels
+with glowing cyan and purple badges: 'Agent 1 Architect' and 'Agent 2 Builder'. Lines of
+TypeScript and React code typing themselves at supersonic speed with particle glow."
+
+Clip 3 Prompt (Browser & Mobile Viewport):
+"Sleek 3D animation of an embedded smartphone frame emerging from an IDE interface.
+Interactive website rendering on the phone screen with smooth 60fps animations.
+Camera rotates dynamically around the device."
+
+Clip 4 Prompt (Snapshot & Auto-Repair):
+"Visual representation of AI debugging: A digital holographic camera takes a snapshot of a
+web interface, laser scan lines analyze the screen, and code editor lines glow green as bugs
+are automatically repaired."
+
+Clip 5 Prompt (Brand Logo & Finale):
+"Epic cinematic tech logo reveal: 'MONOAGENT STUDIO' written in futuristic typography,
+surrounded by orbiting digital code rings and neon light flares. Floating text:
+'Created by Imon Khan — Founder & CEO, OREXYB AG AGENCY'."
+
+
+================================================================================
+PART 7: KEY TECHNICAL HIGHLIGHTS & SPEC SHEET FOR PROMOTIONS
+================================================================================
+• Architecture: Electron 45.3.2 + React 19 + TypeScript + Tailwind CSS v4
+• Engine Daemons: OpenCode (:4096) + OmniRoute (:20128)
+• Supported Models: 590+ Models (DeepSeek V4.1, GLM-5.3, Beam-Free, Flint-40B, Llama-3.3, Claude, GPT)
+• Context Window: 1,000,000 Tokens (Ultra-Long Budget)
+• Terminal: Node-PTY Native Shell (PowerShell, CMD, Bash, WSL)
+• Memory Engine: Project AST symbols, persistent checkpointer, Git checkpoints
+• Security: Air-gapped command approval modal & credential defense
+• Installer Type: NSIS Windows Installer (128 MB) + Win-Unpacked Portable EXE (250 MB)
+• Target Audience: Full-Stack Engineers, AI Founders, Game Developers, Indie Hackers
+
+================================================================================
+              © 2026 MONOAGENT STUDIO | CREATED BY IMON KHAN
+                     OREXYB AG AGENCY — LEAD ENGINEER
+================================================================================

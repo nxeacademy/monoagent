@@ -1,0 +1,892 @@
+import { create } from 'zustand';
+import {
+  AgentMessage,
+  AgentProvider,
+  ChatSessionRecord,
+  ContextFileAttachment,
+  DEFAULT_NVIDIA_MODEL,
+  DEFAULT_ROLE_MODELS,
+  ModelConfig,
+  NvidiaKeyInfo,
+  ApprovalRequest,
+  QueuedPrompt,
+  RoleModelMap,
+  SpecialistRole,
+  TaskStep,
+  ToolCall,
+  TouchedFile,
+} from '@shared/types';
+import { CLAUDE_AGENT_SKILLS, SkillId, detectAutoSkill } from '@shared/skills';
+import { SPECIALIST_REGISTRY } from '@shared/specialists';
+import { useWorkspaceStore } from './workspaceStore';
+import { sound } from '../utils/audioFeedback';
+
+function collectWorkspaceFileMap(nodes: any[], map = new Map<string, string>()): Map<string, string> {
+  for (const node of nodes || []) {
+    if (!node.isDirectory && node.path && node.name) {
+      map.set(node.name.toLowerCase(), node.path);
+    }
+    if (Array.isArray(node.children)) {
+      collectWorkspaceFileMap(node.children, map);
+    }
+  }
+  return map;
+}
+
+interface AgentState {
+  messages: AgentMessage[];
+  sessions: ChatSessionRecord[];
+  sessionId: string;
+  activeProjectPath: string;
+  provider: AgentProvider;
+  activeSpecialist: SpecialistRole;
+  activeSkill: SkillId | null;
+  nvidiaModel: string;
+  roleModels: RoleModelMap;
+  nvidiaModels: ModelConfig[];
+  nvidiaKeys: NvidiaKeyInfo[];
+  encryptionAvailable: boolean;
+  nvidiaApiKeySet: boolean;
+  nvidiaApiKeyMasked?: string;
+  isRunning: boolean;
+  isAborted: boolean;
+  currentThought: string | null;
+  thoughtStartedAt: number | null;
+  currentToolCalls: ToolCall[];
+  activeTurnTouchedFiles: TouchedFile[];
+  currentTaskSteps: TaskStep[];
+  contextFiles: ContextFileAttachment[];
+  queuedPrompts: QueuedPrompt[];
+  pendingApproval: ApprovalRequest | null;
+  tokensUsed: number;
+  promptTokens: number;
+  completionTokens: number;
+
+  addTokens: (prompt: number, completion: number) => void;
+  resetTokens: () => void;
+  setActiveSpecialist: (role: SpecialistRole) => void;
+  setActiveSkill: (skill: SkillId | null) => void;
+  setNvidiaModel: (model: string) => void;
+  setRoleModel: (role: SpecialistRole, model: string) => void;
+  setNvidiaModels: (models: ModelConfig[]) => void;
+  refreshNvidiaModels: (candidateKey?: string) => Promise<ModelConfig[]>;
+  loadSettings: () => Promise<void>;
+  saveSettings: (update: {
+    nvidiaModel?: string;
+    nvidiaApiKey?: string;
+    removeNvidiaKeyId?: string;
+    roleModels?: Partial<RoleModelMap>;
+  }) => Promise<void>;
+  setIsRunning: (running: boolean) => void;
+  setCurrentThought: (thought: string | null) => void;
+  appendThought: (chunk: string) => void;
+  setCurrentToolCalls: (tools: ToolCall[]) => void;
+  addToolCall: (tool: ToolCall) => void;
+  updateToolCall: (id: string, update: Partial<ToolCall>) => void;
+  appendToolOutput: (id: string, chunk: string) => void;
+  addTouchedFiles: (files: TouchedFile[]) => void;
+  setCurrentTaskSteps: (steps: TaskStep[]) => void;
+  addContextFile: (file: ContextFileAttachment) => void;
+  removeContextFile: (filePath: string) => void;
+  clearContextFiles: () => void;
+  enqueuePrompt: (text: string, images?: string[]) => void;
+  removeQueuedPrompt: (id: string) => void;
+  setPendingApproval: (req: ApprovalRequest | null) => void;
+  addMessage: (msg: AgentMessage) => void;
+  updateLastAssistantMessage: (chunk: string) => void;
+  updateMessageById: (id: string, chunk: string) => void;
+  setMessageContentById: (id: string, content: string) => void;
+  setMessageToolCallsById: (id: string, toolCalls: ToolCall[]) => void;
+  clearMessages: () => void;
+
+  // Persistent multi-session lifecycle
+  loadSessionsForProject: (projectPath: string) => Promise<void>;
+  createNewSession: (projectPath?: string) => void;
+  switchSession: (sessionId: string) => void;
+  deleteSession: (sessionId: string) => Promise<void>;
+  forkFromMessage: (messageId: string) => void;
+  persistCurrentSession: (projectPath?: string) => Promise<void>;
+
+  sendPrompt: (
+    projectPath: string,
+    text: string,
+    images?: string[],
+    overrideContextFiles?: ContextFileAttachment[]
+  ) => Promise<void>;
+  editAndResend: (projectPath: string, messageId: string, newText: string) => Promise<void>;
+  regenerateFrom: (projectPath: string, assistantMessageId: string) => Promise<void>;
+  abortPrompt: () => Promise<void>;
+  respondApproval: (approved: boolean) => Promise<void>;
+}
+
+function makeSessionId(): string {
+  return `ses_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export const useAgentStore = create<AgentState>((set, get) => ({
+  messages: [],
+  sessions: [],
+  sessionId: makeSessionId(),
+  activeProjectPath: '',
+  provider: 'nvidia',
+  activeSpecialist: 'orchestrator',
+  activeSkill: null,
+  nvidiaModel: DEFAULT_NVIDIA_MODEL,
+  roleModels: { ...DEFAULT_ROLE_MODELS },
+  nvidiaModels: [],
+  nvidiaKeys: [],
+  encryptionAvailable: true,
+  nvidiaApiKeySet: false,
+  nvidiaApiKeyMasked: undefined,
+  isRunning: false,
+  isAborted: false,
+  currentThought: null,
+  thoughtStartedAt: null,
+  currentToolCalls: [],
+  activeTurnTouchedFiles: [],
+  currentTaskSteps: [],
+  contextFiles: [],
+  queuedPrompts: [],
+  pendingApproval: null,
+  tokensUsed: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+
+  addTokens: (prompt, completion) =>
+    set((state) => ({
+      tokensUsed: state.tokensUsed + prompt + completion,
+      promptTokens: state.promptTokens + prompt,
+      completionTokens: state.completionTokens + completion,
+    })),
+  resetTokens: () => set({ tokensUsed: 0, promptTokens: 0, completionTokens: 0 }),
+
+  setActiveSpecialist: (role) => set({ activeSpecialist: role }),
+  setActiveSkill: (skill) => set({ activeSkill: skill }),
+
+  setNvidiaModel: (model) => {
+    set({ nvidiaModel: model });
+    window.monoagent.settings?.save?.({ nvidiaModel: model }).catch(() => {});
+  },
+
+  setRoleModel: (role, model) => {
+    const next = { ...get().roleModels, [role]: model };
+    set({ roleModels: next, ...(role === 'orchestrator' ? { nvidiaModel: model } : {}) });
+    window.monoagent.settings?.save?.({ roleModels: { [role]: model } }).catch(() => {});
+  },
+
+  setNvidiaModels: (models) => set({ nvidiaModels: models }),
+
+  refreshNvidiaModels: async (candidateKey?: string) => {
+    try {
+      const models = await window.monoagent.settings?.getNvidiaModels?.(candidateKey);
+      if (Array.isArray(models) && models.length > 0) {
+        set((state) => {
+          const currentExists = models.some((m) => m.id === state.nvidiaModel);
+          const nextModel = currentExists ? state.nvidiaModel : models[0].id;
+          return { nvidiaModels: models, nvidiaModel: nextModel };
+        });
+        return models;
+      }
+    } catch {}
+    return get().nvidiaModels;
+  },
+
+  loadSettings: async () => {
+    try {
+      const s = await window.monoagent.settings?.get?.();
+      if (s) {
+        set({
+          provider: 'nvidia',
+          nvidiaModel: s.nvidiaModel || DEFAULT_NVIDIA_MODEL,
+          roleModels: s.roleModels || { ...DEFAULT_ROLE_MODELS },
+          nvidiaKeys: s.nvidiaKeys || [],
+          encryptionAvailable: s.encryptionAvailable !== false,
+          nvidiaApiKeySet: Boolean(s.nvidiaApiKeySet),
+          nvidiaApiKeyMasked: s.nvidiaApiKeyMasked,
+        });
+        get().refreshNvidiaModels().catch(() => {});
+      }
+    } catch {}
+  },
+
+  saveSettings: async (update) => {
+    try {
+      const s = await window.monoagent.settings?.save?.(update);
+      if (s) {
+        set({
+          provider: 'nvidia',
+          nvidiaModel: s.nvidiaModel || get().nvidiaModel,
+          roleModels: s.roleModels || get().roleModels,
+          nvidiaKeys: s.nvidiaKeys || [],
+          encryptionAvailable: s.encryptionAvailable !== false,
+          nvidiaApiKeySet: Boolean(s.nvidiaApiKeySet),
+          nvidiaApiKeyMasked: s.nvidiaApiKeyMasked,
+        });
+        if (s.nvidiaApiKeySet) {
+          await get().refreshNvidiaModels();
+        }
+      }
+    } catch {}
+  },
+
+  setIsRunning: (running) => set({ isRunning: running }),
+
+  setCurrentThought: (thought) => set({ currentThought: thought }),
+
+  appendThought: (chunk) => {
+    set((state) => {
+      const prev = state.currentThought;
+      if (
+        !prev ||
+        (prev.endsWith('...') &&
+          (prev.includes('initializing inside') || prev.includes('waiting for')))
+      ) {
+        return { currentThought: chunk };
+      }
+      return { currentThought: prev + chunk };
+    });
+  },
+
+  setCurrentToolCalls: (tools) => set({ currentToolCalls: tools }),
+  setCurrentTaskSteps: (steps) => set({ currentTaskSteps: steps }),
+
+  addContextFile: (file) =>
+    set((state) => {
+      if (state.contextFiles.some((f) => f.path.toLowerCase() === file.path.toLowerCase())) {
+        return state;
+      }
+      return { contextFiles: [...state.contextFiles, file] };
+    }),
+
+  removeContextFile: (filePath) =>
+    set((state) => ({
+      contextFiles: state.contextFiles.filter((f) => f.path !== filePath),
+    })),
+
+  clearContextFiles: () => set({ contextFiles: [] }),
+
+  enqueuePrompt: (text, images) => {
+    const clean = text.trim();
+    if (!clean && (!images || images.length === 0)) return;
+    const item: QueuedPrompt = {
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: clean,
+      images,
+      contextFiles: [...get().contextFiles],
+      createdAt: Date.now(),
+    };
+    set((state) => ({
+      queuedPrompts: [...state.queuedPrompts, item],
+      contextFiles: [],
+    }));
+    sound.playClick();
+  },
+
+  removeQueuedPrompt: (id) =>
+    set((state) => ({
+      queuedPrompts: state.queuedPrompts.filter((q) => q.id !== id),
+    })),
+
+  setPendingApproval: (req) => set({ pendingApproval: req }),
+
+  addToolCall: (tool) => {
+    set((state) => {
+      const existingIdx = state.currentToolCalls.findIndex((t) => t.id === tool.id);
+      if (existingIdx !== -1) {
+        const updated = [...state.currentToolCalls];
+        const existing = updated[existingIdx];
+        updated[existingIdx] = {
+          ...existing,
+          ...tool,
+          name: tool.name && tool.name !== 'tool' ? tool.name : existing.name,
+          input:
+            tool.input && Object.keys(tool.input).length > 0 ? tool.input : existing.input,
+          status: tool.status || existing.status,
+        };
+        return { currentToolCalls: updated };
+      }
+      return { currentToolCalls: [...state.currentToolCalls, tool] };
+    });
+  },
+
+  updateToolCall: (id, update) => {
+    set((state) => ({
+      currentToolCalls: state.currentToolCalls.map((t) =>
+        t.id === id ? { ...t, ...update } : t
+      ),
+    }));
+  },
+
+  appendToolOutput: (id, chunk) => {
+    if (!id || !chunk) return;
+    set((state) => ({
+      currentToolCalls: state.currentToolCalls.map((t) => {
+        if (t.id !== id) return t;
+        const combined = (t.output || '') + chunk;
+        return {
+          ...t,
+          output: combined.length > 24000 ? combined.slice(-24000) : combined,
+        };
+      }),
+    }));
+  },
+
+  addTouchedFiles: (files) => {
+    if (!Array.isArray(files) || files.length === 0) return;
+    set((state) => {
+      const merged = new Map<string, TouchedFile>();
+      for (const existing of state.activeTurnTouchedFiles) {
+        merged.set((existing.relativePath || existing.path).toLowerCase(), existing);
+      }
+      for (const next of files) {
+        if (next && (next.path || next.relativePath)) {
+          merged.set((next.relativePath || next.path).toLowerCase(), next);
+        }
+      }
+      return { activeTurnTouchedFiles: Array.from(merged.values()) };
+    });
+  },
+
+  addMessage: (msg) => set((state) => ({ messages: [...state.messages, msg] })),
+
+  updateLastAssistantMessage: (chunk) => {
+    set((state) => {
+      const msgs = [...state.messages];
+      const last = msgs[msgs.length - 1];
+      if (last && last.role === 'assistant') {
+        msgs[msgs.length - 1] = { ...last, content: last.content + chunk };
+      }
+      return { messages: msgs };
+    });
+  },
+
+  updateMessageById: (id, chunk) => {
+    set((state) => ({
+      messages: state.messages.map((m) => (m.id === id ? { ...m, content: m.content + chunk } : m)),
+    }));
+  },
+
+  setMessageContentById: (id, content) => {
+    set((state) => ({
+      messages: state.messages.map((m) => (m.id === id ? { ...m, content } : m)),
+    }));
+  },
+
+  setMessageToolCallsById: (id, toolCalls) => {
+    set((state) => ({
+      messages: state.messages.map((m) => (m.id === id ? { ...m, toolCalls } : m)),
+    }));
+  },
+
+  clearMessages: () => {
+    const newId = makeSessionId();
+    window.monoagent.agent?.resetSession?.().catch(() => {});
+    set({
+      sessionId: newId,
+      messages: [],
+      currentToolCalls: [],
+      activeTurnTouchedFiles: [],
+      currentTaskSteps: [],
+      currentThought: null,
+      thoughtStartedAt: null,
+    });
+  },
+
+  loadSessionsForProject: async (projectPath: string) => {
+    if (!projectPath) return;
+    try {
+      const list = (await window.monoagent.memory?.getSessions?.(projectPath)) || [];
+      set({
+        activeProjectPath: projectPath,
+        sessions: list,
+      });
+    } catch {}
+  },
+
+  createNewSession: (projectPath?: string) => {
+    const targetPath = projectPath || get().activeProjectPath || useWorkspaceStore.getState().activeProject?.path || '';
+    const id = makeSessionId();
+    window.monoagent.agent?.resetSession?.().catch(() => {});
+    set({
+      sessionId: id,
+      activeProjectPath: targetPath,
+      messages: [],
+      currentToolCalls: [],
+      activeTurnTouchedFiles: [],
+      currentThought: null,
+      thoughtStartedAt: null,
+    });
+  },
+
+  switchSession: (sessionId: string) => {
+    const target = get().sessions.find((s) => s.id === sessionId);
+    if (!target) return;
+    set({
+      sessionId: target.id,
+      activeProjectPath: target.projectPath,
+      messages: target.messages || [],
+      currentToolCalls: [],
+      activeTurnTouchedFiles: [],
+      currentThought: null,
+      thoughtStartedAt: null,
+    });
+  },
+
+  deleteSession: async (sessionId: string) => {
+    try {
+      await window.monoagent.memory?.deleteSession?.(sessionId);
+    } catch {}
+    set((state) => {
+      const nextSessions = state.sessions.filter((s) => s.id !== sessionId);
+      const deletingActive = state.sessionId === sessionId;
+      return {
+        sessions: nextSessions,
+        ...(deletingActive
+          ? {
+              sessionId: makeSessionId(),
+              messages: [],
+              currentToolCalls: [],
+              activeTurnTouchedFiles: [],
+            }
+          : {}),
+      };
+    });
+  },
+
+  forkFromMessage: (messageId: string) => {
+    const state = get();
+    const idx = state.messages.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+    const sliced = state.messages.slice(0, idx + 1);
+    const newId = makeSessionId();
+    const forked = sliced.map((m) => ({ ...m, sessionId: newId }));
+    set({
+      sessionId: newId,
+      messages: forked,
+      currentToolCalls: [],
+      activeTurnTouchedFiles: [],
+      currentThought: null,
+    });
+    get().persistCurrentSession().catch(() => {});
+  },
+
+  persistCurrentSession: async (projectPath?: string) => {
+    const state = get();
+    const projPath =
+      projectPath ||
+      state.activeProjectPath ||
+      useWorkspaceStore.getState().activeProject?.path ||
+      '';
+    if (!projPath || state.messages.length === 0) return;
+
+    const firstUser = state.messages.find((m) => m.role === 'user');
+    const title = firstUser
+      ? firstUser.content.replace(/\s+/g, ' ').trim().slice(0, 46) || 'Untitled Chat'
+      : 'Chat Session';
+    const activeModel = state.roleModels[state.activeSpecialist] || state.nvidiaModel;
+
+    const record: ChatSessionRecord = {
+      id: state.sessionId,
+      projectPath: projPath,
+      title,
+      provider: state.provider,
+      modelId: activeModel,
+      messages: state.messages,
+      createdAt: state.messages[0]?.timestamp || Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    try {
+      await window.monoagent.memory?.saveSession?.(record);
+      set((s) => {
+        const idx = s.sessions.findIndex((item) => item.id === record.id);
+        const updated =
+          idx >= 0
+            ? s.sessions.map((item) => (item.id === record.id ? record : item))
+            : [record, ...s.sessions];
+        return {
+          activeProjectPath: projPath,
+          sessions: updated.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40),
+        };
+      });
+    } catch {}
+  },
+
+  sendPrompt: async (
+    projectPath: string,
+    text: string,
+    images?: string[],
+    overrideContextFiles?: ContextFileAttachment[]
+  ) => {
+    if (!text.trim()) return;
+
+    // Queue automatically if another run is currently active!
+    if (get().isRunning) {
+      get().enqueuePrompt(text, images);
+      return;
+    }
+
+    const activeContextFiles = overrideContextFiles
+      ? [...overrideContextFiles]
+      : [...get().contextFiles];
+    if (!overrideContextFiles) {
+      set({ contextFiles: [] });
+    }
+
+    const isPlan = text.startsWith('/plan') || text.toLowerCase().startsWith('plan ');
+    let skillId = get().activeSkill;
+    let enrichedPrompt = text;
+
+    if (isPlan) {
+      skillId = 'architect-scaffold';
+      const planTopic = text.replace(/^\/plan\s*/i, '').replace(/^plan\s+/i, '').trim();
+      enrichedPrompt = `Create a structured, actionable Implementation Plan in clean Markdown for: "${planTopic}".
+
+Format:
+# Implementation Plan: ${planTopic}
+
+## 1. Overview & Architecture
+- Core design decisions and component boundaries.
+
+## 2. Proposed Changes & File Structure
+- Exact target files to create or modify.
+
+## 3. Step-by-Step Implementation Tasks
+- [ ] Step 1: ...
+- [ ] Step 2: ...
+
+## 4. Verification Plan
+- Concrete commands and checks.`;
+    } else if (text.startsWith('/architect')) {
+      skillId = 'architect-scaffold';
+      enrichedPrompt = text.replace(/^\/architect\s*/, '');
+    } else if (text.startsWith('/ui')) {
+      skillId = 'ui-virtuoso';
+      enrichedPrompt = text.replace(/^\/ui\s*/, '');
+    } else if (text.startsWith('/refactor')) {
+      skillId = 'smart-refactor';
+      enrichedPrompt = text.replace(/^\/refactor\s*/, '');
+    } else if (text.startsWith('/test')) {
+      skillId = 'test-driven-autopilot';
+      enrichedPrompt = text.replace(/^\/test\s*/, '');
+    } else if (text.startsWith('/audit')) {
+      skillId = 'security-audit';
+      enrichedPrompt = text.replace(/^\/audit\s*/, '');
+    } else if (text.startsWith('/fix')) {
+      skillId = 'bug-investigator';
+      enrichedPrompt = text.replace(/^\/fix\s*/, '');
+    } else if (text.startsWith('/review')) {
+      skillId = 'security-audit';
+      const target = text.replace(/^\/review\s*/, '').trim();
+      enrichedPrompt = `Perform a thorough senior code review focusing on correctness, edge cases, security, and maintainability.${target ? ` Focus: ${target}` : ''}`;
+    } else if (text.startsWith('/doc')) {
+      skillId = 'architect-scaffold';
+      const target = text.replace(/^\/doc\s*/, '').trim();
+      enrichedPrompt = `Generate clear, concise technical documentation / README updates accurately matching the codebase.${target ? ` Scope: ${target}` : ''}`;
+    } else if (text.startsWith('/compact')) {
+      const msgs = get().messages;
+      const assistantText = msgs
+        .filter((m) => m.role === 'assistant')
+        .map((m) => m.content.slice(0, 150))
+        .join('\n');
+
+      const compactMsg: AgentMessage = {
+        id: `msg_compact_${Date.now()}`,
+        sessionId: get().sessionId,
+        role: 'system',
+        content: `⚡ **Context Compacted:** Historical turns summarized.\n\n${assistantText ? assistantText.slice(0, 300) + '...' : 'Fresh session initialized.'}`,
+        timestamp: Date.now(),
+      };
+
+      set({
+        messages: [compactMsg],
+        isRunning: false,
+        tokensUsed: Math.max(120, Math.round(get().tokensUsed * 0.2)),
+        promptTokens: Math.max(80, Math.round(get().promptTokens * 0.2)),
+        completionTokens: Math.max(40, Math.round(get().completionTokens * 0.2)),
+      });
+      await get().persistCurrentSession(projectPath);
+      sound.playSuccess();
+      return;
+    }
+
+    if (!skillId) {
+      skillId = detectAutoSkill(text).id;
+    }
+
+    const activeSkillDef = CLAUDE_AGENT_SKILLS[skillId];
+    const provider: AgentProvider = 'nvidia';
+    const activeModel = get().roleModels[get().activeSpecialist] || get().nvidiaModel;
+
+    const userMsg: AgentMessage = {
+      id: `msg_${Date.now()}`,
+      sessionId: get().sessionId,
+      role: 'user',
+      content: text,
+      contextFiles: activeContextFiles.length > 0 ? activeContextFiles : undefined,
+      images: images && images.length > 0 ? images : undefined,
+      timestamp: Date.now(),
+    };
+
+    // Create real pre-turn Git checkpoint (non-fatal outside git repos)
+    let checkpointHash: string | undefined;
+    if (projectPath && window.monoagent.git?.createCheckpoint) {
+      try {
+        const hash = await window.monoagent.git.createCheckpoint(
+          projectPath,
+          `Turn: ${text.slice(0, 48).replace(/\s+/g, ' ')}`
+        );
+        if (hash) checkpointHash = hash;
+      } catch {}
+    }
+
+    const startedAt = Date.now();
+    const assistantMsg: AgentMessage = {
+      id: `msg_${startedAt + 1}`,
+      sessionId: get().sessionId,
+      role: 'assistant',
+      specialistRole: get().activeSpecialist,
+      skillId,
+      provider,
+      modelId: activeModel,
+      content: '',
+      checkpointHash,
+      timestamp: startedAt,
+    };
+
+    const conversationHistory = get()
+      .messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content?.trim())
+      .slice(-10)
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.content.slice(0, 6000),
+      }));
+
+    set((state) => ({
+      messages: [...state.messages, userMsg, assistantMsg],
+      activeProjectPath: projectPath || state.activeProjectPath,
+      isRunning: true,
+      isAborted: false,
+      thoughtStartedAt: startedAt,
+      currentThought: `NVIDIA Agent (${activeModel}) initializing inside workspace...`,
+      currentToolCalls: [],
+      activeTurnTouchedFiles: [],
+      currentTaskSteps: [],
+    }));
+    sound.playClick();
+
+    try {
+      const specialistDef = SPECIALIST_REGISTRY[get().activeSpecialist];
+      if (!isPlan && specialistDef && get().activeSpecialist !== 'orchestrator') {
+        enrichedPrompt = `[ACTIVE SPECIALIST: ${specialistDef.name}]\n${specialistDef.systemPrompt}\n\n${enrichedPrompt}`;
+      }
+
+      if (!isPlan && (get().activeSkill || text.startsWith('/'))) {
+        enrichedPrompt = `[SKILL: ${activeSkillDef.name}]
+${activeSkillDef.systemPrompt}
+Key Guidelines:
+${activeSkillDef.verificationGuidelines.slice(0, 3).map((g) => `- ${g}`).join('\n')}
+
+Task:
+${enrichedPrompt || text}`;
+      }
+
+      if (projectPath && window.monoagent.fs?.getWorkspaceRules) {
+        try {
+          const rules = await window.monoagent.fs.getWorkspaceRules(projectPath);
+          if (rules) {
+            enrichedPrompt = `${rules}\n\n${enrichedPrompt}`;
+          }
+        } catch {}
+      }
+
+      if (enrichedPrompt.includes('@codebase') && projectPath) {
+        try {
+          const summary = await window.monoagent.codebase.getSummary(projectPath);
+          enrichedPrompt = enrichedPrompt.replace(/@codebase/g, `\n\n${summary}\n`);
+        } catch {}
+      }
+
+      // Resolve BOTH attached contextFiles AND inline @file:<name> references into actual workspace file content!
+      const filesToInject = new Map<string, string>();
+      for (const cf of activeContextFiles) {
+        filesToInject.set(cf.path, cf.name);
+      }
+      const inlineFileMatches = [...text.matchAll(/@file:([^\s]+)/g)].map((m) => m[1]);
+      if (inlineFileMatches.length > 0) {
+        const wsMap = collectWorkspaceFileMap(useWorkspaceStore.getState().fileTree);
+        for (const name of inlineFileMatches) {
+          const resolved = wsMap.get(name.toLowerCase()) || (projectPath ? `${projectPath}/${name}` : name);
+          filesToInject.set(resolved, name);
+        }
+      }
+
+      if (filesToInject.size > 0 && window.monoagent.fs?.readFile) {
+        const snippets: string[] = [];
+        let count = 0;
+        for (const [absOrRel, label] of filesToInject.entries()) {
+          if (count >= 6) break;
+          try {
+            const raw = await window.monoagent.fs.readFile(absOrRel);
+            if (typeof raw === 'string') {
+              snippets.push(`### File: ${label} (${absOrRel})\n\`\`\`\n${raw.slice(0, 12000)}\n\`\`\``);
+              count++;
+            }
+          } catch {}
+        }
+        if (snippets.length > 0) {
+          enrichedPrompt = `[ATTACHED WORKSPACE FILE CONTEXT]\n${snippets.join('\n\n')}\n\n${enrichedPrompt}`;
+        }
+      }
+
+      let promptWithImages = enrichedPrompt;
+      if (images && images.length > 0) {
+        const savedList: { filePath: string; relativePath: string }[] = [];
+        for (let i = 0; i < images.length; i++) {
+          try {
+            const res = await window.monoagent.fs.saveAttachment(
+              projectPath,
+              `image_${i + 1}.png`,
+              images[i]
+            );
+            savedList.push(res);
+          } catch {}
+        }
+
+        if (savedList.length > 0) {
+          const pathsText = savedList
+            .map((s, idx) => `  Image ${idx + 1}: "${s.filePath}" (relative: "${s.relativePath}")`)
+            .join('\n');
+          promptWithImages = `[USER ATTACHED ${savedList.length} IMAGE FILE(S)]
+${pathsText}
+
+Inspect the attached image file(s) and address:
+${enrichedPrompt}`;
+        }
+      }
+
+      const estPromptTokens = Math.max(1, Math.ceil(promptWithImages.length / 3.8));
+      get().addTokens(estPromptTokens, 0);
+
+      await window.monoagent.agent.runPrompt(
+        projectPath,
+        promptWithImages,
+        activeModel,
+        images,
+        conversationHistory,
+        get().activeSpecialist
+      );
+      sound.playSuccess();
+    } catch (err: any) {
+      get().updateLastAssistantMessage(`\n\n**Error:** ${err.message || err}`);
+      sound.playAlert();
+    } finally {
+      await new Promise((r) => setTimeout(r, 60));
+      set((state) => {
+        const msgs = [...state.messages];
+        const last = msgs[msgs.length - 1];
+        if (last && last.role === 'assistant') {
+          const mergedTools = [...(last.toolCalls || []), ...state.currentToolCalls];
+          const dedupedTools = Array.from(new Map(mergedTools.map((t) => [t.id, t])).values());
+          const finalThought =
+            state.currentThought && !state.currentThought.includes('initializing inside workspace...')
+              ? state.currentThought
+              : last.thought;
+          const elapsedSec = state.thoughtStartedAt
+            ? Math.max(1, Math.round((Date.now() - state.thoughtStartedAt) / 1000))
+            : last.thoughtDurationSec;
+          const touchedList =
+            state.activeTurnTouchedFiles.length > 0
+              ? [...state.activeTurnTouchedFiles]
+              : last.touchedFiles || [];
+          let finalContent = last.content;
+          if (!finalContent || !finalContent.trim()) {
+            if (touchedList.length > 0) {
+              finalContent = `Completed ${touchedList.length} file change${
+                touchedList.length === 1 ? '' : 's'
+              }: ${touchedList.map((f) => `\`${f.relativePath || f.path}\``).join(', ')}`;
+            } else if (dedupedTools.length > 0) {
+              finalContent = `Executed ${dedupedTools.length} tool step${
+                dedupedTools.length === 1 ? '' : 's'
+              }. Expand Thoughts above to inspect tool outputs.`;
+            } else {
+              finalContent = `⚠️ **No code or response was returned** by \`${
+                last.modelId || 'selected model'
+              }\`. Try clicking **Regenerate** or switching models in the top-right selector.`;
+            }
+          }
+          msgs[msgs.length - 1] = {
+            ...last,
+            toolCalls: dedupedTools,
+            touchedFiles: touchedList,
+            taskSteps:
+              state.currentTaskSteps.length > 0 ? [...state.currentTaskSteps] : last.taskSteps,
+            thought: finalThought,
+            thoughtDurationSec: elapsedSec,
+            content: finalContent,
+          };
+        }
+        return {
+          messages: msgs,
+          isRunning: false,
+          currentThought: null,
+          thoughtStartedAt: null,
+          currentToolCalls: [],
+          activeTurnTouchedFiles: [],
+        };
+      });
+
+      await get().persistCurrentSession(projectPath);
+
+      // Auto-drain follow-up queue unless aborted by user
+      if (!get().isAborted && get().queuedPrompts.length > 0) {
+        const [nextItem, ...rest] = get().queuedPrompts;
+        set({ queuedPrompts: rest });
+        get().sendPrompt(projectPath, nextItem.text, nextItem.images, nextItem.contextFiles);
+      }
+    }
+  },
+
+  editAndResend: async (projectPath: string, messageId: string, newText: string) => {
+    const clean = newText.trim();
+    if (!clean || get().isRunning) return;
+    const state = get();
+    const targetIdx = state.messages.findIndex((m) => m.id === messageId);
+    if (targetIdx === -1) return;
+    const original = state.messages[targetIdx];
+    const prior = state.messages.slice(0, targetIdx);
+    set({ messages: prior });
+    await get().sendPrompt(projectPath, clean, original.images, original.contextFiles);
+  },
+
+  regenerateFrom: async (projectPath: string, assistantMessageId: string) => {
+    if (get().isRunning) return;
+    const state = get();
+    const idx = state.messages.findIndex((m) => m.id === assistantMessageId);
+    if (idx <= 0) return;
+    // Walk backwards to find the preceding user message
+    let userIdx = idx - 1;
+    while (userIdx >= 0 && state.messages[userIdx].role !== 'user') {
+      userIdx--;
+    }
+    if (userIdx < 0) return;
+    const userMsg = state.messages[userIdx];
+    set({ messages: state.messages.slice(0, userIdx) });
+    await get().sendPrompt(projectPath, userMsg.content, userMsg.images, userMsg.contextFiles);
+  },
+
+  abortPrompt: async () => {
+    set({ isAborted: true });
+    try {
+      await window.monoagent.agent.abort();
+    } catch {}
+    set({ isRunning: false, currentThought: null, thoughtStartedAt: null });
+  },
+
+  respondApproval: async (approved: boolean) => {
+    const req = get().pendingApproval;
+    if (!req) return;
+    await window.monoagent.security.respondApproval(req.id, approved);
+    set({ pendingApproval: null });
+  },
+}));

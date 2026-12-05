@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+*.log
+main_runtime.log
+.env
+.env.*
+*.key
+shot-tmp.js

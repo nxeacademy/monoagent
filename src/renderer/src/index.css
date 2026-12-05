@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* Tokens sampled from Boss's reference — docs/UI_TOKENS.md */
+    --bg-main: #010511;
+    --bg-panel: #02112d;
+    --bg-surface: #051843;
+    --bg-glass: rgba(2, 17, 45, 0.72);
+    --border-glass: rgba(34, 211, 238, 0.22);
+    --border-glass-glow: rgba(34, 211, 238, 0.45);
+    --accent-cyan: #22d3ee;
+    --accent-blue: #1554dd;
+    --accent-violet: #7c3aed;
+    --accent-green: #00c853;
+    --accent-gold: #cb8d00;
+    --accent-teal: #01a59d;
+    --text-primary: #f2f7ff;
+    --text-muted: #8ea2c9;
+  }
+
+  body {
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(21, 84, 221, 0.22), transparent 60%),
+      radial-gradient(900px 500px at 10% 110%, rgba(124, 58, 237, 0.16), transparent 60%),
+      linear-gradient(160deg, #01071c 0%, #010511 55%, #01040f 100%);
+  }
+}
+
+/* Glassmorphism Classes — neon-glass per UI reference */
+.glass-panel {
+  background: rgba(2, 17, 45, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  box-shadow: 0 0 22px -6px rgba(34, 211, 238, 0.35), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.glass-card {
+  background: rgba(3, 16, 43, 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45), 0 0 18px -8px rgba(21, 84, 221, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.glass-card-hover {
+  transition: all 0.2s ease;
+}
+
+.glass-card-hover:hover {
+  background: rgba(19, 27, 46, 0.7);
+  border-color: rgba(6, 182, 212, 0.4);
+  box-shadow: 0 10px 35px 0 rgba(6, 182, 212, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+}
+
+.glass-glow-cyan {
+  box-shadow: 0 0 25px -4px rgba(6, 182, 212, 0.25), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.glass-glow-violet {
+  box-shadow: 0 0 25px -4px rgba(139, 92, 246, 0.25), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.glass-input {
+  background: rgba(11, 16, 29, 0.7);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 1px 0 rgba(0, 0, 0, 0.5), 0 4px 20px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* Apple macOS Sequoia & Google Pixel Material You Glass */
+.glass-capsule {
+  background: rgba(11, 18, 32, 0.82);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.apple-pill-btn {
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.apple-pill-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 15px rgba(6, 182, 212, 0.25);
+}
+
+.apple-pill-btn:active {
+  transform: translateY(0);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(6, 182, 212, 0.5);
+}
+
+/* Electron Frameless Window Dragging */
+.app-drag-region {
+  -webkit-app-region: drag !important;
+  user-select: none !important;
+}
+
+.app-no-drag,
+.app-drag-region button,
+.app-drag-region input,
+.app-drag-region select,
+.app-drag-region a,
+.app-drag-region [role="button"],
+.app-drag-region .cursor-pointer {
+  -webkit-app-region: no-drag !important;
+}
+
