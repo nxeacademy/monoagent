@@ -877,15 +877,30 @@ export class NvidiaAgentService {
           }
         }
 
-        // Execute batch (read-only tools run in parallel via Promise.all; mutations sequentially)
-        const parsedCalls = toolCalls.map((tc) => {
-          const { parsed: parsedArgs, parseError } = repairToolArguments(tc.argumentsText);
-          onEvent?.({
-            type: 'tool_call',
-            data: { id: tc.id, name: tc.name, input: parsedArgs, status: 'running' },
-          });
-          return { id: tc.id, name: tc.name, args: parsedArgs, parseError };
-        });
+        // Execute batch: Rust engine runs eligible calls truly in parallel;
+        // TS path handles the rest (read-only parallel, mutations sequential).
+        const parsedCalls = await Promise.all(
+          toolCalls.map(async (tc) => {
+            let { parsed: parsedArgs, parseError } = repairToolArguments(tc.argumentsText);
+            if (parseError) {
+              // Rust repair pass (Round 2): balanced-span extraction + comma /
+              // quote / bare-value repair in monoagent-core. Null = keep TS result.
+              try {
+                const { rustCore } = await import('./agent-runtime.js');
+                const repaired = await rustCore.repairJson(tc.argumentsText);
+                if (repaired?.ok && repaired.value && typeof repaired.value === 'object') {
+                  parsedArgs = repaired.value;
+                  parseError = undefined;
+                }
+              } catch {}
+            }
+            onEvent?.({
+              type: 'tool_call',
+              data: { id: tc.id, name: tc.name, input: parsedArgs, status: 'running' },
+            });
+            return { id: tc.id, name: tc.name, args: parsedArgs, parseError };
+          })
+        );
 
         const outcomes = await executeToolBatchParallel({
           workspaceDir: normDir,

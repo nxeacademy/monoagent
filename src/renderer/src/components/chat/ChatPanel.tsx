@@ -12,6 +12,7 @@ import {
 import { useAgentStore } from '../../store/agentStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { ChatHeader } from './ChatHeader';
+import { LiveTodoPanel } from './LiveTodoPanel';
 import { ChatEmptyState } from './ChatEmptyState';
 import { MessageBubble } from './MessageBubble';
 import { ChatComposer } from './ChatComposer';
@@ -34,7 +35,7 @@ export const ChatPanel: React.FC = () => {
     sendPrompt,
   } = useAgentStore();
 
-  const { activeProject, setLayoutMode, setBottomPanelTab } = useWorkspaceStore();
+  const { activeProject, setLayoutMode, setBottomPanelTab, chatDock } = useWorkspaceStore();
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -50,8 +51,19 @@ export const ChatPanel: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const isUserScrolledUpRef = useRef(false);
   const dragDepthRef = useRef(0);
+
+  // --- Scroll manager (glitch fix) -------------------------------------------
+  // followRef is the single source of truth: streaming auto-scrolls ONLY while
+  // the user is at/near the bottom. Any upward wheel/key intent flips follow
+  // off IMMEDIATELY (before the next stream chunk can yank the view back).
+  const followRef = useRef(true);
+  const rafScrollRef = useRef<number | null>(null);
+  const [hasUnseen, setHasUnseen] = useState(false);
+  const lastSeenSigRef = useRef('');
+  // Windowing for long sessions: render at most `visibleCount` messages.
+  const [visibleCount, setVisibleCount] = useState(150);
+  const prevScrollHeightRef = useRef(0);
 
   useEffect(() => {
     if (!isRunning) {
@@ -116,31 +128,67 @@ export const ChatPanel: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxImage]);
 
-  // Smooth 60fps auto-scroll while near bottom
+  // Auto-follow: coalesced through a single rAF; runs ONLY in follow mode.
   useEffect(() => {
-    if (!isUserScrolledUpRef.current && scrollAreaRef.current) {
-      requestAnimationFrame(() => {
-        if (scrollAreaRef.current) {
-          scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
-        }
-      });
+    const sig = `${messages.length}:${messages[messages.length - 1]?.content?.length || 0}:${currentToolCalls.length}:${currentThought?.length || 0}`;
+    if (sig !== lastSeenSigRef.current) {
+      if (!followRef.current && lastSeenSigRef.current !== '') setHasUnseen(true);
+      lastSeenSigRef.current = sig;
     }
+    if (!followRef.current) return;
+    if (rafScrollRef.current) return;
+    rafScrollRef.current = requestAnimationFrame(() => {
+      rafScrollRef.current = null;
+      const el = scrollAreaRef.current;
+      if (el && followRef.current) el.scrollTop = el.scrollHeight;
+    });
   }, [messages, currentThought, currentToolCalls]);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const target = e.currentTarget;
     const distFromBottom = target.scrollHeight - target.scrollTop - target.clientHeight;
-    isUserScrolledUpRef.current = distFromBottom > 120;
-    setShowScrollBottom(distFromBottom > 180);
+    if (distFromBottom <= 96) {
+      followRef.current = true;
+      setHasUnseen(false);
+      setShowScrollBottom(false);
+    } else {
+      followRef.current = false;
+      setShowScrollBottom(true);
+    }
   };
 
-  const scrollToBottom = () => {
-    isUserScrolledUpRef.current = false;
+  // Upward user intent disengages follow instantly — the core anti-hijack rule.
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY < 0) {
+      followRef.current = false;
+      setShowScrollBottom(true);
+    }
+  };
+
+  const handleScrollKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (['PageUp', 'ArrowUp', 'Home'].includes(e.key)) {
+      followRef.current = false;
+      setShowScrollBottom(true);
+    }
+  };
+
+  const scrollToBottom = useCallback(() => {
+    followRef.current = true;
+    setHasUnseen(false);
     setShowScrollBottom(false);
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
-  };
+  }, []);
+
+  // Preserve scroll position when older messages are windowed in.
+  useEffect(() => {
+    const el = scrollAreaRef.current;
+    if (el && prevScrollHeightRef.current > 0) {
+      el.scrollTop += el.scrollHeight - prevScrollHeightRef.current;
+      prevScrollHeightRef.current = 0;
+    }
+  }, [visibleCount]);
 
   const handleCopy = useCallback((text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -240,9 +288,25 @@ export const ChatPanel: React.FC = () => {
     }
   };
 
+  const handleQuickFollowUp = useCallback(
+    (prompt: string) => sendPrompt(activeProject?.path || '', prompt),
+    [sendPrompt, activeProject?.path]
+  );
+
+  const handleOpenPreview = useCallback(() => {
+    setBottomPanelTab('preview');
+    setLayoutMode('preview');
+  }, [setBottomPanelTab, setLayoutMode]);
+
   const activeRunningTool =
     currentToolCalls.find((t) => t.status === 'running') ||
     currentToolCalls[currentToolCalls.length - 1];
+
+  // Windowed rendering for long sessions (search always sees everything).
+  const searching = searchQuery.trim().length > 0;
+  const windowedMessages = searching ? messages : messages.slice(-visibleCount);
+  const hiddenCount = messages.length - windowedMessages.length;
+  const windowStartIndex = messages.length - windowedMessages.length;
 
   return (
     <div
@@ -252,7 +316,9 @@ export const ChatPanel: React.FC = () => {
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={handleDragLeave}
       onDrop={handleDropFiles}
-      className="flex flex-col h-full bg-[#070b14] border-l border-[#1e293b] relative focus:outline-none"
+      className={`flex flex-col h-full bg-[#070b14] relative focus:outline-none ${
+        chatDock === 'bottom' ? 'border-t border-cyan-400/25' : 'border-l border-[#1e293b]'
+      }`}
     >
       {/* Drag & Drop File / Image Overlay */}
       {isDragOver && (
@@ -280,6 +346,9 @@ export const ChatPanel: React.FC = () => {
           }
         }}
       />
+
+      {/* Live Todo Panel — pinned in the fixed header area (never scrolls) */}
+      <LiveTodoPanel />
 
       {/* Live Execution Telemetry Strip */}
       {isRunning && (
@@ -386,46 +455,62 @@ export const ChatPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Scrollable Conversation Area */}
+      {/* Scrollable Conversation Area — the ONLY scroller in the panel */}
       <div
         ref={scrollAreaRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-3.5 py-4 flex flex-col gap-4 relative"
+        onWheel={handleWheel}
+        onKeyDown={handleScrollKeys}
+        tabIndex={0}
+        data-chat-scroller
+        className="flex-1 overflow-y-auto px-3.5 py-4 flex flex-col gap-4 relative focus:outline-none"
       >
         {messages.length === 0 ? (
           <ChatEmptyState onSelectPrompt={(p) => setExternalDraft(p)} />
         ) : (
-          messages.map((msg, index) => {
-            const isStreaming =
-              isRunning && msg.role !== 'user' && index === messages.length - 1;
-            return (
-              <MessageBubble
-                key={msg.id}
-                msg={msg}
-                isStreaming={isStreaming}
-                isBusy={isRunning}
-                isLatest={index === messages.length - 1}
-                isSearchMatch={Boolean(searchQuery.trim() && matchedMsgIds.includes(msg.id))}
-                isActiveSearchMatch={activeSearchMsgId === msg.id}
-                liveThought={isStreaming ? currentThought : undefined}
-                liveToolCalls={isStreaming ? currentToolCalls : undefined}
-                liveTouchedFiles={isStreaming ? activeTurnTouchedFiles : undefined}
-                liveTaskSteps={isStreaming ? currentTaskSteps : undefined}
-                onCopy={handleCopy}
-                copiedId={copiedId}
-                onImageClick={setLightboxImage}
-                onRollbackTurn={handleRollbackTurn}
-                onEditResend={handleEditResend}
-                onRegenerate={handleRegenerate}
-                onForkHere={handleForkHere}
-                onQuickFollowUp={(prompt) => sendPrompt(activeProject?.path || '', prompt)}
-                onOpenPreview={() => {
-                  setBottomPanelTab('preview');
-                  setLayoutMode('preview');
+          <>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  prevScrollHeightRef.current = scrollAreaRef.current?.scrollHeight || 0;
+                  setVisibleCount((c) => c + 150);
                 }}
-              />
-            );
-          })
+                className="self-center px-3 py-1 rounded-full bg-white/[0.04] hover:bg-cyan-500/15 border border-white/[0.1] hover:border-cyan-400/40 text-slate-300 hover:text-cyan-200 text-[10.5px] font-mono cursor-pointer transition-colors"
+              >
+                ↑ Show earlier messages ({hiddenCount} more)
+              </button>
+            )}
+            {windowedMessages.map((msg, wIndex) => {
+              const index = windowStartIndex + wIndex;
+              const isStreaming =
+                isRunning && msg.role !== 'user' && index === messages.length - 1;
+              return (
+                <MessageBubble
+                  key={msg.id}
+                  msg={msg}
+                  isStreaming={isStreaming}
+                  isBusy={isRunning}
+                  isLatest={index === messages.length - 1}
+                  isSearchMatch={Boolean(searchQuery.trim() && matchedMsgIds.includes(msg.id))}
+                  isActiveSearchMatch={activeSearchMsgId === msg.id}
+                  liveThought={isStreaming ? currentThought : undefined}
+                  liveToolCalls={isStreaming ? currentToolCalls : undefined}
+                  liveTouchedFiles={isStreaming ? activeTurnTouchedFiles : undefined}
+                  liveTaskSteps={isStreaming ? currentTaskSteps : undefined}
+                  onCopy={handleCopy}
+                  copiedId={copiedId}
+                  onImageClick={setLightboxImage}
+                  onRollbackTurn={handleRollbackTurn}
+                  onEditResend={handleEditResend}
+                  onRegenerate={handleRegenerate}
+                  onForkHere={handleForkHere}
+                  onQuickFollowUp={handleQuickFollowUp}
+                  onOpenPreview={handleOpenPreview}
+                />
+              );
+            })}
+          </>
         )}
 
         <div ref={messagesEndRef} />
@@ -440,7 +525,7 @@ export const ChatPanel: React.FC = () => {
             className="pointer-events-auto -translate-y-9 flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0c162b]/95 hover:bg-cyan-600 text-cyan-200 hover:text-white shadow-xl shadow-black/60 border border-cyan-400/45 text-[10.5px] font-mono font-semibold backdrop-blur-xl transition-all cursor-pointer"
           >
             {isRunning && <Sparkles size={10} className="text-cyan-300 animate-pulse" />}
-            <span>{isRunning ? 'Live' : 'Bottom'}</span>
+            <span>{hasUnseen ? 'New activity' : 'Scroll to bottom'}</span>
             <ChevronDown size={12} />
           </button>
         </div>

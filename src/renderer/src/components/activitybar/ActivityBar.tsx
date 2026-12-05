@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Layers,
   UserCircle2,
+  Home,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useAuthStore } from '../../store/authStore';
@@ -28,6 +29,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({ engineOnline }) => {
     refreshFileTree,
     isSettingsModalOpen,
     openSettingsModal,
+    layoutMode,
+    setLayoutMode,
   } = useWorkspaceStore();
   const { openAccountModal, googleStatus } = useAuthStore();
   const [showAbout, setShowAbout] = useState(false);
@@ -81,6 +84,22 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({ engineOnline }) => {
             <div className="absolute 0.5 -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#050811] shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
           </div>
         </div>
+
+        {/* Home (reference: blue square, top of the bar) */}
+        <button
+          onClick={() => {
+            setActiveSidebarTab('files');
+            setLayoutMode('code');
+          }}
+          className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
+            activeSidebarTab === 'files' && layoutMode === 'code'
+              ? 'text-white bg-gradient-to-br from-[#1554dd] to-[#0ea5e9] border border-cyan-300/50 shadow-[0_0_16px_rgba(21,84,221,0.55)]'
+              : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.06]'
+          }`}
+          title="Home — Explorer & Code"
+        >
+          <Home size={18} />
+        </button>
 
         {navItems.map((item) => {
           const Icon = item.icon;

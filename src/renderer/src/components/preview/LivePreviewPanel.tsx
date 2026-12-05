@@ -397,7 +397,7 @@ Please investigate the active project scripts, fix the cause of these console er
   const isLocal = urlInput.includes('127.0.0.1') || urlInput.includes('localhost');
 
   return (
-    <div className="flex flex-col h-full bg-[#050811] overflow-hidden select-none">
+    <div className="wave-tint flex flex-col h-full bg-[#040918] overflow-hidden select-none">
       {/* ========================================================================= */}
       {/* 1. TOP BROWSER CONTROLS TOOLBAR */}
       {/* ========================================================================= */}

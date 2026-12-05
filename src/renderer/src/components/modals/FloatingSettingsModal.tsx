@@ -178,7 +178,10 @@ export const FloatingSettingsModal: React.FC = () => {
         if (e.target === e.currentTarget) closeSettingsModal();
       }}
     >
-      <div className="relative w-[920px] max-w-[96vw] h-[660px] max-h-[92vh] bg-[#080d1b]/98 border border-white/[0.15] rounded-3xl shadow-[0_35px_110px_rgba(0,0,0,0.9)] backdrop-blur-3xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+      <div
+        className="grad-border relative w-[920px] max-w-[96vw] h-[660px] max-h-[92vh] rounded-3xl shadow-[0_35px_110px_rgba(0,0,0,0.9)] backdrop-blur-3xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        style={{ ['--gb-fill' as any]: 'rgba(4,9,22,0.98)' }}
+      >
         {/* Top Window Titlebar */}
         <div className="h-11 px-4 bg-[#060a14]/90 border-b border-white/[0.08] flex items-center justify-between shrink-0 select-none">
           <div className="flex items-center gap-2">

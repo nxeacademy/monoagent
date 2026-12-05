@@ -27,6 +27,79 @@
   }
 }
 
+/* ---------------------------------------------------------------------------
+   MonoAgent design system (from docs/UI_TOKENS.md, sampled from the reference)
+   Gradient-border panel: luminous cyan→violet edge + soft outer glow.
+   Variants set --gb-grad / --gb-glow. Fill via --gb-fill.
+--------------------------------------------------------------------------- */
+.grad-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--gb-fill, #060f22), var(--gb-fill, #060f22)) padding-box,
+    var(--gb-grad, linear-gradient(140deg, rgba(34, 211, 238, 0.85), rgba(21, 84, 221, 0.6) 45%, rgba(124, 58, 237, 0.8))) border-box;
+  box-shadow: 0 0 22px -4px var(--gb-glow, rgba(34, 211, 238, 0.35)), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+.grad-border-green {
+  --gb-grad: linear-gradient(140deg, rgba(52, 255, 170, 0.9), rgba(0, 158, 106, 0.65) 50%, rgba(34, 211, 238, 0.7));
+  --gb-glow: rgba(16, 185, 129, 0.4);
+}
+.grad-border-gold {
+  --gb-grad: linear-gradient(140deg, rgba(245, 197, 66, 0.9), rgba(203, 141, 0, 0.65) 55%, rgba(245, 158, 11, 0.7));
+  --gb-glow: rgba(203, 141, 0, 0.4);
+}
+.grad-border-rose {
+  --gb-grad: linear-gradient(140deg, rgba(251, 113, 133, 0.9), rgba(225, 29, 72, 0.6) 55%, rgba(124, 58, 237, 0.7));
+  --gb-glow: rgba(244, 63, 94, 0.38);
+}
+.grad-border-violet {
+  --gb-grad: linear-gradient(140deg, rgba(167, 139, 250, 0.9), rgba(124, 58, 237, 0.65) 55%, rgba(21, 84, 221, 0.7));
+  --gb-glow: rgba(124, 58, 237, 0.42);
+}
+
+/* Faint wave tint overlay for panels (apply to a positioned parent) */
+.wave-tint {
+  position: relative;
+}
+.wave-tint::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 190px at 85% -30px, rgba(21, 84, 221, 0.22), transparent 65%),
+    radial-gradient(480px 170px at 8% 108%, rgba(124, 58, 237, 0.13), transparent 65%);
+  z-index: 0;
+}
+.wave-tint > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Form controls — one consistent neon treatment everywhere */
+input[type='text'],
+input[type='password'],
+input[type='number'],
+input[type='search'],
+input[type='email'],
+textarea,
+select {
+  accent-color: #22d3ee;
+}
+input[type='range'] {
+  accent-color: #22d3ee;
+}
+input[type='checkbox'] {
+  accent-color: #00c853;
+}
+
+/* Dotted blue texture (reference: Explorer panel bottom) */
+.dot-texture {
+  background-image: radial-gradient(rgba(56, 150, 255, 0.35) 1px, transparent 1.4px);
+  background-size: 9px 9px;
+  mask-image: linear-gradient(to top, black 30%, transparent 95%);
+  -webkit-mask-image: linear-gradient(to top, black 30%, transparent 95%);
+}
+
 /* Glassmorphism Classes — neon-glass per UI reference */
 .glass-panel {
   background: rgba(2, 17, 45, 0.78);

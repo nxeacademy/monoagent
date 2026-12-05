@@ -151,7 +151,7 @@ Comprehensive architectural specification and task checklist.
   const progressPercent = checklistSteps.length > 0 ? Math.round((completedCount / checklistSteps.length) * 100) : 0;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#060a14] overflow-hidden select-none font-sans text-slate-200">
+    <div className="wave-tint flex-1 flex flex-col h-full bg-[#060a14] overflow-hidden select-none font-sans text-slate-200">
       {/* Top Header Control Center */}
       <div className="h-11 px-3 bg-[#080d19]/90 border-b border-white/[0.08] flex items-center justify-between shrink-0 backdrop-blur-2xl z-10">
         <div className="flex items-center gap-2">

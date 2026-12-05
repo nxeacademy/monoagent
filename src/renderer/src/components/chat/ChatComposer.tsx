@@ -104,6 +104,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     return () => window.removeEventListener('monoagent:attach-snapshot', handleAttachSnapshot);
   }, []);
 
+  // JOIN Chat (top bar) → focus the composer.
+  useEffect(() => {
+    const focusComposer = () => setTimeout(() => textareaRef.current?.focus(), 30);
+    window.addEventListener('monoagent:focus-composer', focusComposer);
+    return () => window.removeEventListener('monoagent:focus-composer', focusComposer);
+  }, []);
+
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -394,9 +401,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   const userHistory = messages.filter((m) => m.role === 'user').map((m) => m.content);
 
-  const composerAccentClass =
-    'border-emerald-500/35 focus-within:border-emerald-400 focus-within:ring-emerald-500/20';
-
   const triggerSlashMenu = () => {
     setInputText('/');
     setSlashMenuFilter('/');
@@ -521,7 +525,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         )}
 
         <div
-          className={`relative rounded-2xl glass-input border ${composerAccentClass} focus-within:ring-2 transition-all p-2.5 flex flex-col gap-2 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`}
+          className={`relative rounded-2xl grad-border focus-within:ring-2 focus-within:ring-cyan-400/40 transition-all p-2.5 flex flex-col gap-2`}
+          style={{ ['--gb-fill' as any]: 'rgba(4,10,24,0.88)' }}
         >
           {/* Voice Dictation Live Indicator */}
           {isListening && (

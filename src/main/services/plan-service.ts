@@ -18,7 +18,10 @@ export interface TodoItem {
   id: string;
   title: string;
   specialist?: string;
-  status: 'pending' | 'active' | 'completed' | 'failed';
+  status: 'pending' | 'active' | 'completed' | 'verified' | 'failed';
+  /** Short note: failure reason, verify summary, or step detail. */
+  detail?: string;
+  startedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -80,6 +83,7 @@ function isTodoStatus(value: unknown): value is TodoItem['status'] {
     value === 'pending' ||
     value === 'active' ||
     value === 'completed' ||
+    value === 'verified' ||
     value === 'failed'
   );
 }
@@ -101,6 +105,12 @@ function parseTodoItem(value: unknown): TodoItem | null {
   };
   if (typeof rec.specialist === 'string' && rec.specialist.length > 0) {
     item.specialist = rec.specialist;
+  }
+  if (typeof rec.detail === 'string' && rec.detail.length > 0) {
+    item.detail = rec.detail;
+  }
+  if (typeof rec.startedAt === 'number') {
+    item.startedAt = rec.startedAt;
   }
   return item;
 }
@@ -153,6 +163,18 @@ export class PlanService {
       }
       return todo;
     });
+    this.persistTodos();
+    return this.getTodos();
+  }
+
+  /** Whole-list save from the live todo panel (stable ids, verified states). */
+  saveTodos(items: unknown[]): TodoItem[] {
+    const parsed: TodoItem[] = [];
+    for (const raw of items || []) {
+      const item = parseTodoItem(raw);
+      if (item) parsed.push(item);
+    }
+    this.todos = parsed;
     this.persistTodos();
     return this.getTodos();
   }

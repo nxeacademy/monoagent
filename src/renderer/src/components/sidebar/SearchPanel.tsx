@@ -91,7 +91,7 @@ export const SearchPanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#070b15] select-none overflow-hidden">
+    <div className="wave-tint flex flex-col h-full bg-[#060d1d] select-none overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08] bg-[#070b16]">
         <span className="text-[11px] font-semibold tracking-wider text-slate-300 uppercase flex items-center gap-1.5">

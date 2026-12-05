@@ -799,7 +799,9 @@ export const FileExplorer: React.FC = () => {
   const matchCount = filterQuery.trim() ? countMatches(fileTree, filterQuery) : 0;
 
   return (
-    <div className="flex flex-col h-full bg-[#080d19]/95 backdrop-blur-xl select-none text-slate-200">
+    <div className="relative flex flex-col h-full bg-[#080d19]/95 backdrop-blur-xl select-none text-slate-200">
+      {/* Dotted blue texture at the panel bottom (per UI reference) */}
+      <div className="dot-texture absolute bottom-0 left-0 right-0 h-44 pointer-events-none opacity-60" aria-hidden />
       {/* VS Code Explorer Top Bar */}
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/[0.07] bg-[#060a14]/90 shrink-0">
         <span className="text-[11px] font-bold tracking-wider text-slate-300 uppercase">
@@ -992,7 +994,7 @@ export const FileExplorer: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenFolder}
-            className="px-3.5 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-200 border border-cyan-500/40 text-[11px] font-semibold transition-all cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] hover:brightness-125 text-white border border-cyan-300/50 shadow-[0_0_16px_rgba(21,84,221,0.5)] text-[11px] font-semibold transition-all cursor-pointer"
           >
             Open Folder
           </button>

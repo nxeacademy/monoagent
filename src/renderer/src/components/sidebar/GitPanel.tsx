@@ -89,7 +89,7 @@ export const GitPanel: React.FC = () => {
   const unstagedFiles = gitStatus.files.filter((f) => !f.staged);
 
   return (
-    <div className="flex flex-col h-full bg-[#0d121f]">
+    <div className="wave-tint flex flex-col h-full bg-[#060d1d]">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-[#1e293b]">
         <div className="flex items-center gap-1.5 text-xs text-cyan-400 font-medium">

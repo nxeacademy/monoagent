@@ -37,6 +37,7 @@ import {
   GitCompare,
   Folder,
   Circle,
+  Eye,
 } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -51,6 +52,7 @@ export const App: React.FC = () => {
     refreshFileTree,
     layoutMode,
     setLayoutMode,
+    chatDock,
     isSettingsModalOpen,
     openSettingsModal,
     closeSettingsModal,
@@ -71,6 +73,9 @@ export const App: React.FC = () => {
     appendToolOutput,
     addTouchedFiles,
     setCurrentTaskSteps,
+    syncTaskPlan,
+    applyVerifyResult,
+    hydrateLiveTodos,
   } = useAgentStore();
 
   const { googleStatus, loadAuth, openAccountModal } = useAuthStore();
@@ -81,6 +86,7 @@ export const App: React.FC = () => {
 
   const engineOnline = nvidiaApiKeySet;
   const [chatWidth, setChatWidth] = useState(420);
+  const [chatBottomHeight, setChatBottomHeight] = useState(320);
   const [bottomHeight, setBottomHeight] = useState(260);
   const [sidebarWidth, setSidebarWidth] = useState(260);
 
@@ -120,6 +126,9 @@ export const App: React.FC = () => {
         setCurrentThought(event.text);
       } else if (event.type === 'task_plan' && Array.isArray(event.steps)) {
         setCurrentTaskSteps(event.steps);
+        syncTaskPlan(event.steps);
+      } else if (event.type === 'verify_result') {
+        applyVerifyResult({ success: Boolean(event.success), summary: event.summary || '' });
       } else if (event.type === 'thought_ended') {
         // Keep currentThought intact so agentStore snapshots it onto msg.thought in finally
       } else if (event.type === 'tokens') {
@@ -191,8 +200,21 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (activeProject?.path) {
       loadSessionsForProject(activeProject.path);
+      // Restore the live todo list exactly as persisted in .monoagent/todos.json
+      (window as any).monoagent?.features
+        ?.planGetState?.()
+        .then((s: any) => {
+          if (s && Array.isArray(s.todos)) hydrateLiveTodos(activeProject.path, s.todos);
+        })
+        .catch(() => {});
     }
-  }, [activeProject?.path, loadSessionsForProject]);
+  }, [activeProject?.path, loadSessionsForProject, hydrateLiveTodos]);
+
+  // Test/automation hook: lets the scripted Electron verification drive the
+  // real stores (same actions the IPC stream handlers call).
+  useEffect(() => {
+    (window as any).__mono = { useAgentStore, useWorkspaceStore };
+  }, []);
 
   const renderSidebar = () => {
     switch (activeSidebarTab) {
@@ -242,14 +264,38 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Daemon Status Indicator */}
-          <div className="hidden md:flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
+          {/* JOIN Chat pill (reference) — focuses the chat composer */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('monoagent:focus-composer'))}
+            className="hidden md:flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold tracking-wide transition-colors cursor-pointer shadow-[0_0_12px_rgba(16,185,129,0.25)]"
+            title="Jump to the chat and start typing"
+          >
+            JOIN Chat
+          </button>
+
+          {/* NVIDIA chip (reference) */}
+          <div
+            className="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0a1a12] border border-emerald-500/35 text-[10px] font-mono text-emerald-300"
+            title={engineOnline ? 'NVIDIA Core online' : 'NVIDIA: no key configured'}
+          >
+            <Eye size={11} className="text-emerald-400" />
+            <span className="font-bold tracking-wide">NVIDIA</span>
             <Circle
-              size={6}
+              size={5}
               className={engineOnline ? 'text-emerald-400 fill-emerald-400 animate-pulse' : 'text-slate-600'}
             />
-            <span className="text-slate-400">{engineOnline ? 'NVIDIA Core' : 'NVIDIA: add key'}</span>
           </div>
+
+          {/* + Add key ghost button (reference) */}
+          <button
+            type="button"
+            onClick={openSettingsModal}
+            className="hidden md:flex items-center px-2 py-0.5 rounded-full bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.12] text-slate-300 text-[10px] font-mono transition-colors cursor-pointer"
+            title="Add an NVIDIA API key (Settings → NVIDIA Model Command Center)"
+          >
+            + Add key
+          </button>
         </div>
 
         {/* Adaptive Studio Mode Switcher */}
@@ -312,7 +358,11 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={openAccountModal}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 text-[11px] font-mono border border-white/[0.08] hover:border-cyan-400/40 transition-colors cursor-pointer"
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+              activeGoogleAccount
+                ? 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 border-white/[0.08] hover:border-cyan-400/40'
+                : 'bg-gradient-to-r from-[#cb8d00]/25 to-[#f5c542]/20 hover:brightness-125 text-[#f5c542] border-[#cb8d00]/50 shadow-[0_0_14px_rgba(203,141,0,0.3)]'
+            }`}
             title={
               activeGoogleAccount
                 ? `Signed in as ${activeGoogleAccount.email} — Manage Google & AI Accounts`
@@ -330,8 +380,8 @@ export const App: React.FC = () => {
               </>
             ) : (
               <>
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span>Sign In</span>
+                <span className="w-2 h-2 rounded-full bg-[#cb8d00]" />
+                <span className="text-[#f5c542] font-semibold">Sign In</span>
               </>
             )}
           </button>
@@ -385,9 +435,9 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* MODE 2: CODE FOCUS MODE (Monaco Editor Center Hero, Terminal Bottom, Chat Right) */}
+        {/* MODE 2: CODE FOCUS MODE (Monaco Editor Center Hero, Terminal Bottom, Chat Right/Bottom) */}
         {layoutMode === 'code' && (
-          <div className="flex-1 flex overflow-hidden">
+          <div className={`flex-1 flex overflow-hidden ${chatDock === 'bottom' ? 'flex-col' : ''}`}>
             <div className="flex-1 flex flex-col overflow-hidden">
               {/* Monaco Editor Container */}
               <div className="flex-1 overflow-hidden flex flex-col">
@@ -467,15 +517,23 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Horizontal Splitter between Editor and Chat */}
+            {/* Splitter between Editor and Chat (orientation follows the dock) */}
             <Splitter
-              direction="horizontal"
-              onResize={(delta) => setChatWidth((w) => Math.max(280, Math.min(700, w - delta)))}
+              direction={chatDock === 'bottom' ? 'vertical' : 'horizontal'}
+              onResize={(delta) =>
+                chatDock === 'bottom'
+                  ? setChatBottomHeight((h) => Math.max(200, Math.min(600, h - delta)))
+                  : setChatWidth((w) => Math.max(280, Math.min(700, w - delta)))
+              }
             />
 
-            {/* Right Chat Panel */}
+            {/* Chat Panel — right dock (default, per reference) or bottom dock */}
             <div
-              style={{ width: `${chatWidth}px` }}
+              style={
+                chatDock === 'bottom'
+                  ? { height: `${chatBottomHeight}px` }
+                  : { width: `${chatWidth}px` }
+              }
               className="flex flex-col overflow-hidden bg-[#070b15] shrink-0"
             >
               <ChatPanel />

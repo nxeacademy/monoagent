@@ -33,6 +33,21 @@ function collectWorkspaceFileMap(nodes: any[], map = new Map<string, string>()):
   return map;
 }
 
+export type LiveTodoStatus = 'pending' | 'in_progress' | 'completed' | 'verified' | 'failed';
+
+/** Live agent-driven todo (Claude Code TodoWrite pattern) shown pinned in chat. */
+export interface LiveTodo {
+  id: string;
+  title: string;
+  specialist?: string;
+  status: LiveTodoStatus;
+  detail?: string;
+  startedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+  verifyFailures: number;
+}
+
 interface AgentState {
   messages: AgentMessage[];
   sessions: ChatSessionRecord[];
@@ -55,6 +70,8 @@ interface AgentState {
   currentToolCalls: ToolCall[];
   activeTurnTouchedFiles: TouchedFile[];
   currentTaskSteps: TaskStep[];
+  liveTodos: LiveTodo[];
+  liveTodosProjectPath: string;
   contextFiles: ContextFileAttachment[];
   queuedPrompts: QueuedPrompt[];
   pendingApproval: ApprovalRequest | null;
@@ -86,6 +103,11 @@ interface AgentState {
   appendToolOutput: (id: string, chunk: string) => void;
   addTouchedFiles: (files: TouchedFile[]) => void;
   setCurrentTaskSteps: (steps: TaskStep[]) => void;
+  syncTaskPlan: (steps: TaskStep[]) => void;
+  applyVerifyResult: (result: { success: boolean; summary?: string }) => void;
+  hydrateLiveTodos: (projectPath: string, items: any[]) => void;
+  clearLiveTodos: () => void;
+  flushStreamBuffers: () => void;
   addContextFile: (file: ContextFileAttachment) => void;
   removeContextFile: (filePath: string) => void;
   clearContextFiles: () => void;
@@ -123,6 +145,96 @@ function makeSessionId(): string {
   return `ses_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+// ---------------------------------------------------------------------------
+// Stream coalescing (chat-panel glitch fix): token/tool-output deltas are
+// buffered and flushed in batches (~50 ms) so a fast stream produces ~20
+// store updates per second instead of one per token — no re-render storms,
+// no scroll thrash. Buffers always flush before structural updates.
+// ---------------------------------------------------------------------------
+const pendingTextById = new Map<string, string>();
+let textFlushTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingToolOutputById = new Map<string, string>();
+let toolFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushTextBuffers(): void {
+  if (textFlushTimer) {
+    clearTimeout(textFlushTimer);
+    textFlushTimer = null;
+  }
+  if (pendingTextById.size === 0) return;
+  const entries = Array.from(pendingTextById.entries());
+  pendingTextById.clear();
+  useAgentStore.setState((state) => {
+    let messages = state.messages;
+    for (const [id, chunk] of entries) {
+      if (id === '__last__') {
+        const last = messages[messages.length - 1];
+        if (last && last.role === 'assistant') {
+          messages = [...messages];
+          messages[messages.length - 1] = { ...last, content: last.content + chunk };
+        }
+      } else {
+        messages = messages.map((m) => (m.id === id ? { ...m, content: m.content + chunk } : m));
+      }
+    }
+    return { messages };
+  });
+}
+
+function scheduleTextFlush(): void {
+  if (textFlushTimer) return;
+  textFlushTimer = setTimeout(flushTextBuffers, 50);
+}
+
+function flushToolOutputBuffers(onlyId?: string): void {
+  if (toolFlushTimer) {
+    clearTimeout(toolFlushTimer);
+    toolFlushTimer = null;
+  }
+  if (pendingToolOutputById.size === 0) return;
+  const entries = Array.from(pendingToolOutputById.entries()).filter(
+    ([id]) => !onlyId || id === onlyId
+  );
+  for (const [id] of entries) pendingToolOutputById.delete(id);
+  if (entries.length === 0) return;
+  useAgentStore.setState((state) => ({
+    currentToolCalls: state.currentToolCalls.map((t) => {
+      const chunk = entries.find(([id]) => id === t.id)?.[1];
+      if (!chunk) return t;
+      const combined = (t.output || '') + chunk;
+      return { ...t, output: combined.length > 24000 ? combined.slice(-24000) : combined };
+    }),
+  }));
+}
+
+function scheduleToolOutputFlush(): void {
+  if (toolFlushTimer) return;
+  toolFlushTimer = setTimeout(() => flushToolOutputBuffers(), 75);
+}
+
+// Live-todo persistence → <workspace>/.monoagent/todos.json via plan service.
+let persistTodosTimer: ReturnType<typeof setTimeout> | null = null;
+function persistLiveTodos(): void {
+  if (persistTodosTimer) clearTimeout(persistTodosTimer);
+  persistTodosTimer = setTimeout(() => {
+    try {
+      const s = useAgentStore.getState();
+      if (!s.liveTodosProjectPath) return;
+      const items = s.liveTodos.map((t) => ({
+        id: t.id,
+        title: t.title,
+        specialist: t.specialist,
+        status: t.status === 'in_progress' ? 'active' : t.status,
+        detail: t.detail,
+        startedAt: t.startedAt,
+        createdAt: t.createdAt,
+        updatedAt: t.updatedAt,
+      }));
+      (window as any).monoagent?.features?.planSaveTodos?.(items)?.catch?.(() => {});
+    } catch {}
+  }, 300);
+}
+
 export const useAgentStore = create<AgentState>((set, get) => ({
   messages: [],
   sessions: [],
@@ -145,6 +257,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   currentToolCalls: [],
   activeTurnTouchedFiles: [],
   currentTaskSteps: [],
+  liveTodos: [],
+  liveTodosProjectPath: '',
   contextFiles: [],
   queuedPrompts: [],
   pendingApproval: null,
@@ -229,7 +343,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     } catch {}
   },
 
-  setIsRunning: (running) => set({ isRunning: running }),
+  setIsRunning: (running) => {
+    if (!running) flushTextBuffers();
+    set({ isRunning: running });
+  },
 
   setCurrentThought: (thought) => set({ currentThought: thought }),
 
@@ -249,6 +366,119 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   setCurrentToolCalls: (tools) => set({ currentToolCalls: tools }),
   setCurrentTaskSteps: (steps) => set({ currentTaskSteps: steps }),
+
+  syncTaskPlan: (steps) => {
+    const prev = get().liveTodos;
+    const usedPrev = new Set<number>();
+    const now = Date.now();
+    const next: LiveTodo[] = (steps || []).map((st, idx) => {
+      let pi = prev.findIndex((p, i) => !usedPrev.has(i) && p.id === st.id);
+      if (pi < 0) pi = prev.findIndex((p, i) => !usedPrev.has(i) && p.title === st.title);
+      const p = pi >= 0 ? (usedPrev.add(pi), prev[pi]) : undefined;
+      let status: LiveTodoStatus =
+        st.status === 'active' ? 'in_progress' : (st.status as LiveTodoStatus);
+      // Verified is sticky: an agent re-listing a verified step as completed
+      // must not downgrade it. Only an explicit re-activation reopens it.
+      if (p?.status === 'verified' && status === 'completed') status = 'verified';
+      return {
+        id: st.id || p?.id || `todo_${idx}_${now}`,
+        title: st.title,
+        specialist: (st as any).specialist || p?.specialist,
+        status,
+        detail:
+          status === 'failed'
+            ? st.result || p?.detail
+            : status === 'verified'
+              ? p?.detail
+              : undefined,
+        startedAt: status === 'in_progress' ? p?.startedAt || now : p?.startedAt,
+        createdAt: p?.createdAt || now,
+        updatedAt: now,
+        verifyFailures: p?.verifyFailures || 0,
+      };
+    });
+    // Auto-advance: if nothing is in progress but unfinished work remains
+    // after a finished step, activate the next pending step — no clicks.
+    if (!next.some((t) => t.status === 'in_progress')) {
+      const cand = next.find((t) => t.status === 'pending');
+      if (cand && next.some((t) => t.status === 'completed' || t.status === 'verified')) {
+        cand.status = 'in_progress';
+        cand.startedAt = cand.startedAt || now;
+      }
+    }
+    set({ liveTodos: next, currentTaskSteps: steps });
+    persistLiveTodos();
+  },
+
+  applyVerifyResult: ({ success, summary }) => {
+    const todos = get().liveTodos;
+    if (!todos.length) return;
+    const note =
+      (summary || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .find((l) => l.length > 0)
+        ?.slice(0, 160) || '';
+    const now = Date.now();
+    if (success) {
+      set({
+        liveTodos: todos.map((t) =>
+          t.status === 'completed'
+            ? { ...t, status: 'verified' as LiveTodoStatus, detail: note || 'Verified', updatedAt: now }
+            : t
+        ),
+      });
+    } else {
+      const next = [...todos];
+      // The verify gate checks just-finished work: prefer the LAST completed
+      // step (its code is what failed); fall back to the in-progress step
+      // only when nothing has completed yet.
+      let idx = -1;
+      for (let i = next.length - 1; i >= 0; i--) {
+        if (next[i].status === 'completed' || next[i].status === 'verified') {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) idx = next.findIndex((t) => t.status === 'in_progress');
+      if (idx >= 0) {
+        const t = { ...next[idx] };
+        t.verifyFailures = (t.verifyFailures || 0) + 1;
+        t.detail = note || 'Verification failed';
+        // Bounded: after 3 failed verifications the step is Failed (Retry in
+        // the panel); before that it returns to In Progress for the fix pass.
+        t.status = t.verifyFailures >= 3 ? 'failed' : 'in_progress';
+        if (t.status === 'in_progress' && !t.startedAt) t.startedAt = now;
+        t.updatedAt = now;
+        next[idx] = t;
+        set({ liveTodos: next });
+      }
+    }
+    persistLiveTodos();
+  },
+
+  hydrateLiveTodos: (projectPath, items) => {
+    if (!projectPath) return;
+    const state = get();
+    if (state.liveTodosProjectPath === projectPath && state.liveTodos.length > 0) return;
+    const mapped: LiveTodo[] = (items || []).map((raw: any, idx: number) => ({
+      id: String(raw?.id || `todo_${idx}`),
+      title: String(raw?.title || 'Step'),
+      specialist: raw?.specialist,
+      status: (raw?.status === 'active' ? 'in_progress' : raw?.status || 'pending') as LiveTodoStatus,
+      detail: raw?.detail,
+      startedAt: raw?.startedAt,
+      createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : Date.now(),
+      updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+      verifyFailures: 0,
+    }));
+    set({ liveTodos: mapped, liveTodosProjectPath: projectPath });
+  },
+
+  clearLiveTodos: () => {
+    set({ liveTodos: [] });
+    persistLiveTodos();
+  },
 
   addContextFile: (file) =>
     set((state) => {
@@ -290,6 +520,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   setPendingApproval: (req) => set({ pendingApproval: req }),
 
   addToolCall: (tool) => {
+    flushTextBuffers();
     set((state) => {
       const existingIdx = state.currentToolCalls.findIndex((t) => t.id === tool.id);
       if (existingIdx !== -1) {
@@ -310,6 +541,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   },
 
   updateToolCall: (id, update) => {
+    flushTextBuffers();
+    flushToolOutputBuffers(id);
     set((state) => ({
       currentToolCalls: state.currentToolCalls.map((t) =>
         t.id === id ? { ...t, ...update } : t
@@ -319,16 +552,9 @@ export const useAgentStore = create<AgentState>((set, get) => ({
 
   appendToolOutput: (id, chunk) => {
     if (!id || !chunk) return;
-    set((state) => ({
-      currentToolCalls: state.currentToolCalls.map((t) => {
-        if (t.id !== id) return t;
-        const combined = (t.output || '') + chunk;
-        return {
-          ...t,
-          output: combined.length > 24000 ? combined.slice(-24000) : combined,
-        };
-      }),
-    }));
+    // Coalesced: buffer per tool id, flush ~every 75 ms (see buffer helpers).
+    pendingToolOutputById.set(id, (pendingToolOutputById.get(id) || '') + chunk);
+    scheduleToolOutputFlush();
   },
 
   addTouchedFiles: (files) => {
@@ -347,23 +573,27 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     });
   },
 
-  addMessage: (msg) => set((state) => ({ messages: [...state.messages, msg] })),
+  addMessage: (msg) => {
+    flushTextBuffers();
+    set((state) => ({ messages: [...state.messages, msg] }));
+  },
 
   updateLastAssistantMessage: (chunk) => {
-    set((state) => {
-      const msgs = [...state.messages];
-      const last = msgs[msgs.length - 1];
-      if (last && last.role === 'assistant') {
-        msgs[msgs.length - 1] = { ...last, content: last.content + chunk };
-      }
-      return { messages: msgs };
-    });
+    if (!chunk) return;
+    // Coalesced streaming (chat glitch fix): buffer + flush every ~50 ms.
+    pendingTextById.set('__last__', (pendingTextById.get('__last__') || '') + chunk);
+    scheduleTextFlush();
   },
 
   updateMessageById: (id, chunk) => {
-    set((state) => ({
-      messages: state.messages.map((m) => (m.id === id ? { ...m, content: m.content + chunk } : m)),
-    }));
+    if (!id || !chunk) return;
+    pendingTextById.set(id, (pendingTextById.get(id) || '') + chunk);
+    scheduleTextFlush();
+  },
+
+  flushStreamBuffers: () => {
+    flushTextBuffers();
+    flushToolOutputBuffers();
   },
 
   setMessageContentById: (id, content) => {

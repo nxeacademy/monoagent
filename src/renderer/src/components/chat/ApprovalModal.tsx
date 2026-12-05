@@ -9,7 +9,7 @@ export const ApprovalModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#0d121f] border border-amber-500/40 rounded-xl max-w-md w-full p-4 shadow-2xl flex flex-col gap-3">
+      <div className="grad-border grad-border-gold rounded-2xl max-w-md w-full p-4 flex flex-col gap-3" style={{ ["--gb-fill" as any]: "rgba(5,11,26,0.98)" }}>
         <div className="flex items-center gap-2 text-amber-400">
           <ShieldAlert size={20} />
           <h3 className="text-sm font-bold">Execution Approval Requested</h3>

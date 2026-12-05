@@ -55,7 +55,7 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
   const actionCards = [
     {
       title: 'Build Web App',
-      cmd: '/plan',
+      cmd: '/build',
       desc: 'Plan architecture & scaffold production files',
       prompt:
         '/plan and build a complete responsive web app with modular architecture, interactive UI, and clean styles',
@@ -64,6 +64,8 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
       iconColor: 'text-cyan-400',
       hoverBorder: 'hover:border-cyan-400/45',
       topLine: 'from-cyan-400/60 to-transparent',
+      grad: 'linear-gradient(140deg, rgba(34,211,238,0.85), rgba(21,84,221,0.55))',
+      glow: 'rgba(34,211,238,0.35)',
     },
     {
       title: '1-Click Bug Hunter',
@@ -75,6 +77,8 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
       iconColor: 'text-rose-400',
       hoverBorder: 'hover:border-rose-400/45',
       topLine: 'from-rose-400/60 to-transparent',
+      grad: 'linear-gradient(140deg, rgba(251,113,133,0.85), rgba(225,29,72,0.5))',
+      glow: 'rgba(244,63,94,0.35)',
     },
     {
       title: 'Architect Code',
@@ -87,6 +91,8 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
       iconColor: 'text-amber-400',
       hoverBorder: 'hover:border-amber-400/45',
       topLine: 'from-amber-400/60 to-transparent',
+      grad: 'linear-gradient(140deg, rgba(245,197,66,0.9), rgba(203,141,0,0.55))',
+      glow: 'rgba(203,141,0,0.38)',
     },
     {
       title: 'Test Autopilot',
@@ -98,20 +104,20 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
       iconColor: 'text-emerald-400',
       hoverBorder: 'hover:border-emerald-400/45',
       topLine: 'from-emerald-400/60 to-transparent',
+      grad: 'linear-gradient(140deg, rgba(52,255,170,0.9), rgba(0,158,106,0.55))',
+      glow: 'rgba(16,185,129,0.38)',
     },
   ];
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-4 py-5 text-center select-none my-auto">
-      {/* Ambient Hero Icon */}
+    <div className="grad-border grad-border-green relative flex flex-col items-center justify-center px-4 py-5 text-center select-none my-1 rounded-[22px] overflow-hidden">
+      {/* Ambient Hero Icon — glowing green double-ring (per UI reference) */}
       <div className="relative mb-3">
-        <div
-          className={`absolute -inset-2 rounded-3xl bg-gradient-to-tr ${engineMeta.glow} blur-xl pointer-events-none transition-all duration-500`}
-        />
-        <div
-          className={`relative w-13 h-13 rounded-2xl bg-[#090f1d]/95 border ${engineMeta.border} flex items-center justify-center ${engineMeta.iconBg} transition-all duration-300`}
-        >
-          <EngineIcon size={24} className="animate-pulse" />
+        <div className="absolute -inset-3 rounded-full bg-emerald-500/25 blur-xl pointer-events-none" />
+        <div className="relative w-20 h-20 rounded-full border-2 border-emerald-400/80 shadow-[0_0_38px_rgba(16,185,129,0.55),inset_0_0_18px_rgba(16,185,129,0.3)] flex items-center justify-center">
+          <div className="w-[62px] h-[62px] rounded-full border border-emerald-300/50 bg-emerald-500/10 flex items-center justify-center text-emerald-300">
+            <EngineIcon size={30} className="animate-pulse" />
+          </div>
         </div>
       </div>
 
@@ -148,7 +154,7 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
         )}
 
         <span
-          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border max-w-[220px] ${engineMeta.badgeClass}`}
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-cyan-300/50 bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] text-white shadow-[0_0_14px_rgba(21,84,221,0.5)] max-w-[220px]"
           title={activeModel}
         >
           <Cpu size={9.5} className="shrink-0 opacity-80" />
@@ -177,7 +183,12 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onSelectPrompt }
               key={card.title}
               type="button"
               onClick={() => onSelectPrompt(card.prompt)}
-              className={`relative overflow-hidden flex flex-col items-start p-2.5 rounded-xl bg-[#0c1322]/75 hover:bg-[#111b30]/90 border border-white/[0.08] ${card.hoverBorder} text-left transition-all duration-200 cursor-pointer group shadow-xs hover:-translate-y-0.5`}
+              style={{
+                background: `linear-gradient(#050f22, #050f22) padding-box, ${card.grad} border-box`,
+                border: '1px solid transparent',
+                boxShadow: `0 0 16px -4px ${card.glow}`,
+              }}
+              className={`relative overflow-hidden flex flex-col items-start p-2.5 rounded-xl ${card.hoverBorder} text-left transition-all duration-200 cursor-pointer group hover:-translate-y-0.5`}
             >
               <div
                 className={`absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r ${card.topLine} opacity-60 group-hover:opacity-100 transition-opacity`}

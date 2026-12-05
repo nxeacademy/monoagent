@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import {
   Terminal,
   FileCode,
@@ -26,7 +26,7 @@ interface ToolCallCardProps {
   tool: ToolCall;
 }
 
-export const ToolCallCard: React.FC<ToolCallCardProps> = ({ tool }) => {
+export const ToolCallCard: React.FC<ToolCallCardProps> = memo(({ tool }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const { openFile, setActiveDiff } = useWorkspaceStore();
@@ -224,4 +224,4 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = ({ tool }) => {
       )}
     </div>
   );
-};
+});

@@ -86,7 +86,7 @@ Please inspect the source code, identify why this test is failing, and fix the i
   });
 
   return (
-    <div className="flex flex-col h-full bg-[#050811] text-slate-200 select-none overflow-hidden font-sans">
+    <div className="wave-tint flex flex-col h-full bg-[#040918] text-slate-200 select-none overflow-hidden font-sans">
       {/* Top Toolbar */}
       <div className="h-9 px-2.5 bg-[#070b16] border-b border-white/[0.08] flex items-center justify-between shrink-0 gap-2">
         <div className="flex items-center gap-2 min-w-0">

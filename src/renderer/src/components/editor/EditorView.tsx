@@ -19,6 +19,8 @@ import { DiffViewer } from './DiffViewer';
 import { InlineAIPrompt } from './InlineAIPrompt';
 import { ImageViewer } from './ImageViewer';
 import { FileIcon } from '../sidebar/FileIcon';
+import { WaveBackground } from '../WaveBackground';
+import { defineMonoAgentTheme } from '../../utils/monaco-theme';
 
 export const EditorView: React.FC = () => {
   const {
@@ -129,6 +131,7 @@ export const EditorView: React.FC = () => {
 
   // Configure Monaco diagnostics cleanly without hijacking active chat IPC
   const handleEditorDidMount = (_editor: any, monaco: any) => {
+    defineMonoAgentTheme(monaco);
     try {
       monaco.languages?.typescript?.typescriptDefaults?.setDiagnosticsOptions?.({
         noSemanticValidation: false,
@@ -177,15 +180,13 @@ export const EditorView: React.FC = () => {
 
   if (!activeFile) {
     return (
-      <div className="flex-1 relative flex flex-col items-center justify-center text-slate-500 select-none p-6 overflow-hidden bg-[#01071c]">
-        {/* Blue→violet wave hero (per Boss's UI reference) */}
-        <div className="absolute inset-0 pointer-events-none" aria-hidden>
-          <div className="absolute -top-40 -left-24 w-[130%] h-[420px] rounded-[100%] bg-gradient-to-r from-[#051843] via-[#1554dd]/35 to-[#0b093d] blur-2xl opacity-80 rotate-[-6deg]" />
-          <div className="absolute top-24 -right-40 w-[120%] h-[380px] rounded-[100%] bg-gradient-to-r from-[#0b093d] via-[#7c3aed]/25 to-[#00154b] blur-2xl opacity-70 rotate-[8deg]" />
-          <div className="absolute bottom-0 left-0 w-full h-40 bg-gradient-to-t from-[#010511] to-transparent" />
-        </div>
-        <div className="relative w-[76px] h-[76px] rounded-[22px] bg-[#02112d]/90 border border-cyan-400/60 flex items-center justify-center text-cyan-300 mb-5 shadow-[0_0_45px_rgba(34,211,238,0.45),inset_0_0_18px_rgba(34,211,238,0.25)]">
-          <Code2 size={38} />
+      <div className="flex-1 relative flex flex-col bg-[#010511] select-none p-2.5 overflow-hidden">
+        {/* Wave hero panel with glowing gradient border (per UI reference) */}
+        <div className="grad-border relative flex-1 rounded-[24px] overflow-hidden flex flex-col items-center justify-center text-slate-500 p-6">
+          <WaveBackground variant="hero" className="absolute inset-0 w-full h-full pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#010511]/55 via-transparent to-transparent pointer-events-none" />
+        <div className="relative w-[84px] h-[84px] rounded-[24px] bg-[#02112d]/85 border border-cyan-300/70 flex items-center justify-center text-cyan-300 mb-5 shadow-[0_0_55px_rgba(9,250,254,0.5),inset_0_0_22px_rgba(34,211,238,0.3)]">
+          <Code2 size={42} />
         </div>
         <h3 className="relative text-xl font-extrabold text-[#f2f7ff] mb-2 tracking-tight">
           MONOAGENT Studio
@@ -220,6 +221,7 @@ export const EditorView: React.FC = () => {
           <span>Ctrl + P</span>
           <span>|</span>
           <span>Forward Delete</span>
+        </div>
         </div>
       </div>
     );
@@ -373,7 +375,8 @@ export const EditorView: React.FC = () => {
               keepCurrentModel={true}
               language={getLanguage(activeFile.path)}
               value={activeFile.content}
-              theme="vs-dark"
+              theme="monoagent-neon"
+              beforeMount={defineMonoAgentTheme}
               onMount={handleEditorDidMount}
               onChange={(val) => updateFileContent(activeFile.path, val || '')}
               options={{

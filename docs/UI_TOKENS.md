@@ -21,6 +21,28 @@ Sampled 2026-12-05 with PIL from the actual reference pixels (1565×1005) + domi
 | text/muted | `#8EA2C9` | secondary labels |
 | border/neon | cyan/blue `rgba(34,211,238,.45)` with outer glow | panel borders in reference |
 
+## Wave artwork (sampled in the full-surface pass, 2026-12-05)
+Brightest pixels scanned across the reference hero region (grid sample):
+- Wave crest highlight: `#D8F1FF` / `#BBD7FD` (near-white azure crests)
+- Luminous cyan core: `#09FAFE` (brightest band pixel, at hero center-left)
+- Azure mid-band: `#8FB8E6`, deep band: `#1554DD` → `#0B3B8F`
+- Violet under-wave: `#7C3AED` → `#3B1D8F` → `#00154B`
+- Base: `#02112D` → `#01071C` → `#01040F`
+Recreated as a layered SVG (`WaveBackground.tsx`): blurred azure mass + violet
+under-wave + blurred crest strokes (#09FAFE / #38BDF8 / #7C3AED) + thin bright
+crest lines (#D8F1FF, #A78BFA).
+
+## Gradient borders & glow (design-system classes in index.css)
+- `.grad-border`: 1px transparent border; fill via `--gb-fill` (default #060F22)
+  padding-box; edge = linear-gradient(140deg, cyan .85 → #1554DD .6 → violet .8)
+  border-box; glow `0 0 22px -4px rgba(34,211,238,.35)`.
+- Variants: `.grad-border-green` (emerald edge/glow), `.grad-border-gold`
+  (#F5C542→#CB8D00), `.grad-border-rose`, `.grad-border-violet`.
+- Quick-action cards use per-card gradient borders (cyan/rose/gold/emerald)
+  with matching `0 0 16px -4px` glows.
+- Monaco theme `monoagent-neon`: bg #050D1F, cursor #09FAFE, keywords #A78BFA,
+  functions/types #7DD3FC, strings #7EE2A8, numbers #F5C542, comments #5F74A3.
+
 ## Shape & effects
 - Panels: rounded-2xl, 1px neon cyan/blue borders, subtle outer glow shadows.
 - Logo: rounded-square tile, cyan→green glowing ring, `</>` glyph.

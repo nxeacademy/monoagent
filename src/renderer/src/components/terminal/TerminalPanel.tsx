@@ -132,7 +132,7 @@ export const TerminalPanel: React.FC = () => {
   const secondTab = tabs[1] || tabs[0];
 
   return (
-    <div className="flex flex-col h-full bg-[#050811] relative select-none overflow-hidden">
+    <div className="wave-tint flex flex-col h-full bg-[#040918] relative select-none overflow-hidden">
       {/* Unified Clean Dock & Terminal Toolbar (Zero-Overlap) */}
       <div className="h-9 flex items-center justify-between px-2.5 bg-[#070b16] border-b border-white/[0.08] text-xs select-none shrink-0 gap-2">
         {/* Left: Segmented Dock Switcher & Scrollable Shell Tabs */}
@@ -175,7 +175,7 @@ export const TerminalPanel: React.FC = () => {
                   onClick={() => setActiveTabId(tab.id)}
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono cursor-pointer transition-all rounded-lg shrink-0 ${
                     isActive
-                      ? 'bg-white/[0.08] text-cyan-200 font-semibold border border-cyan-500/35 shadow-xs'
+                      ? 'bg-gradient-to-r from-[#1554dd]/50 to-cyan-500/25 text-cyan-100 font-semibold border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent'
                   }`}
                 >

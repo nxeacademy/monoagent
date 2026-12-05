@@ -81,7 +81,7 @@ export const MentionMenu: React.FC<MentionMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      className="absolute bottom-full left-3 mb-2 w-72 max-h-64 bg-[#090d18] border border-cyan-500/30 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.8)] p-1 text-xs select-none z-50 overflow-y-auto backdrop-blur-2xl animate-in fade-in slide-in-from-bottom-2 duration-100"
+      className="grad-border absolute bottom-full left-3 mb-2 w-72 max-h-64 rounded-xl p-1 text-xs select-none z-50 overflow-y-auto backdrop-blur-2xl animate-in fade-in slide-in-from-bottom-2 duration-100" style={{ ["--gb-fill" as any]: "rgba(5,11,26,0.97)" }}
     >
       {/* Codebase Global Context Option */}
       {('codebase'.includes(cleanFilter) || cleanFilter === '') && (

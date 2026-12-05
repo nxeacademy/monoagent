@@ -31,7 +31,7 @@ export const SettingsPanel: React.FC = () => {
   const [showAboutModal, setShowAboutModal] = useState(false);
 
   return (
-    <div className="flex flex-col h-full bg-[#060a14] overflow-y-auto select-none font-sans text-slate-200 no-scrollbar">
+    <div className="wave-tint flex flex-col h-full bg-[#060d1d] overflow-y-auto select-none font-sans text-slate-200 no-scrollbar">
       <div className="px-3.5 py-2.5 border-b border-white/[0.06] bg-[#070b16] sticky top-0 z-10 backdrop-blur-md">
         <div className="flex items-center justify-between mb-2">
           <span className="text-[11px] font-bold tracking-wider text-slate-300 uppercase font-mono flex items-center gap-1.5">

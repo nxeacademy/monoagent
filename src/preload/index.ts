@@ -248,6 +248,7 @@ export const monoagentAPI = {
   features: {
     planGetState: () => ipcRenderer.invoke(IPC_CHANNELS.PLAN_GET_STATE),
     planSetMode: (on: boolean) => ipcRenderer.invoke(IPC_CHANNELS.PLAN_SET_MODE, on),
+    planSaveTodos: (items: any[]) => ipcRenderer.invoke(IPC_CHANNELS.PLAN_SAVE_TODOS, items),
     planSetTodos: (items: Array<{ title: string; specialist?: string }>) =>
       ipcRenderer.invoke(IPC_CHANNELS.PLAN_SET_TODOS, items),
     planUpdateTodo: (id: string, status: string) =>
@@ -314,6 +315,9 @@ export const monoagentAPI = {
     githubReviewPr: (cwd: string, pr: string, post?: boolean) =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_REVIEW_PR, { cwd, pr, post }),
     ciWatchOnce: (cwd: string) => ipcRenderer.invoke(IPC_CHANNELS.CI_WATCH_ONCE, { cwd }),
+    diffHunks: (oldText: string, newText: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.DIFF_HUNKS, { oldText, newText }),
+    rustStatus: () => ipcRenderer.invoke(IPC_CHANNELS.RUST_STATUS),
   },
 };
 

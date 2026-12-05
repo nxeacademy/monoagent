@@ -2,6 +2,17 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { UniversalToolEngine, ToolExecutionResult } from './universal-tools';
 import { runWorkspaceAutoVerify } from './agent-brain';
+import {
+  RustCoreService,
+  RUST_TOOL_NAMES,
+  RUST_MUTATING_TOOLS,
+  rustTargetPath,
+} from './rust-core-service';
+
+/** Shared Rust sidecar client (Performance Round 2). Null-safe everywhere. */
+export const rustCore = new RustCoreService();
+
+const SHELL_TOOLS = new Set(['bash', 'run_command', 'terminal']);
 
 export interface AgentHistoryTurn {
   role: 'user' | 'assistant';
@@ -136,21 +147,11 @@ export async function executeToolBatchParallel(params: {
   const { workspaceDir, calls, filesWrittenByTools, onEvent, brainState } = params;
   const outcomes: BatchToolOutcome[] = [];
 
-  const runSingle = async (tc: ExecutableToolCall): Promise<BatchToolOutcome> => {
-    const preBashSnap =
-      !tc.parseError && (tc.name === 'bash' || tc.name === 'run_command' || tc.name === 'terminal')
-        ? snapshotWorkspaceFiles(workspaceDir)
-        : null;
-
-    const execResult: ToolExecutionResult = tc.parseError
-      ? {
-          toolName: tc.name,
-          success: false,
-          output: `Invalid JSON arguments (${tc.parseError}). Re-call ${tc.name} with valid JSON.`,
-        }
-      : await UniversalToolEngine.executeTool(workspaceDir, tc.name, tc.args, (chunk) => {
-          onEvent?.({ type: 'tool_output_delta', id: tc.id, chunk });
-        });
+  const finalize = async (
+    tc: ExecutableToolCall,
+    execResult: ToolExecutionResult,
+    preBashSnap: Map<string, number> | null
+  ): Promise<BatchToolOutcome> => {
 
     const touchedNow: Array<{ path: string; relativePath: string; action: 'created' | 'modified' }> =
       [];
@@ -190,6 +191,12 @@ export async function executeToolBatchParallel(params: {
       if (tc.name === 'verify_workspace') {
         brainState.verifiedAfterLastEdit = execResult.success;
         brainState.lastFailedCommand = execResult.success ? null : execResult.output;
+        onEvent?.({
+          type: 'verify_result',
+          success: execResult.success,
+          summary: execResult.output?.slice(0, 600) || '',
+          source: 'verify_workspace',
+        });
       } else if (tc.name === 'bash' || tc.name === 'run_command' || tc.name === 'terminal') {
         const cmdStr = String(tc.args?.command || tc.args?.cmd || '');
         if (!execResult.success) {
@@ -198,6 +205,12 @@ export async function executeToolBatchParallel(params: {
           brainState.lastFailedCommand = null;
           if (/\b(tsc|test|vitest|jest|pytest|lint|build|php\s+-l|py_compile|check)\b/i.test(cmdStr)) {
             brainState.verifiedAfterLastEdit = true;
+            onEvent?.({
+              type: 'verify_result',
+              success: true,
+              summary: `Check passed: ${cmdStr.slice(0, 120)}`,
+              source: 'check-command',
+            });
           }
         }
       }
@@ -223,8 +236,109 @@ export async function executeToolBatchParallel(params: {
     return { id: tc.id, name: tc.name, result: execResult };
   };
 
+  const runSingle = async (tc: ExecutableToolCall): Promise<BatchToolOutcome> => {
+    const preBashSnap =
+      !tc.parseError && SHELL_TOOLS.has(tc.name) ? snapshotWorkspaceFiles(workspaceDir) : null;
+    const execResult: ToolExecutionResult = tc.parseError
+      ? {
+          toolName: tc.name,
+          success: false,
+          output: `Invalid JSON arguments (${tc.parseError}). Re-call ${tc.name} with valid JSON.`,
+        }
+      : await UniversalToolEngine.executeTool(workspaceDir, tc.name, tc.args, (chunk) => {
+          onEvent?.({ type: 'tool_output_delta', id: tc.id, chunk });
+        });
+    return finalize(tc, execResult, preBashSnap);
+  };
+
+  /**
+   * Rust fast path: a maximal run of consecutive Rust-eligible calls whose
+   * mutating targets are mutually distinct executes TRULY IN PARALLEL inside
+   * monoagent-core (rayon), results merged in original order. Any failure or
+   * a missing binary falls back to the TS path per call — never a broken run.
+   */
+  const runRustRun = async (run: ExecutableToolCall[]): Promise<BatchToolOutcome[] | null> => {
+    if (!(await rustCore.isAvailable())) return null;
+    const hasShell = run.some((c) => SHELL_TOOLS.has(c.name));
+    const preSnap = hasShell ? snapshotWorkspaceFiles(workspaceDir) : null;
+    rustCore.setProgressHandler((callId, _kind, text) => {
+      onEvent?.({ type: 'tool_output_delta', id: callId, chunk: text + '\n' });
+    });
+    onEvent?.({
+      type: 'status',
+      text: `Rust engine: executing ${run.length} tool call${run.length === 1 ? '' : 's'} in parallel (${run.map((c) => c.name).join(', ')})…`,
+    });
+    try {
+      const results = await rustCore.toolsBatch(
+        workspaceDir,
+        run.map((c) => ({ id: c.id, name: c.name, args: c.args }))
+      );
+      if (!results || results.length !== run.length) return null;
+      const byId = new Map(results.map((r) => [r.id, r]));
+      const out: BatchToolOutcome[] = [];
+      for (const tc of run) {
+        const r = byId.get(tc.id);
+        if (!r) return null;
+        out.push(
+          await finalize(
+            tc,
+            {
+              toolName: tc.name,
+              success: r.ok,
+              output: r.output,
+              filesChanged: r.filesChanged,
+            },
+            SHELL_TOOLS.has(tc.name) ? preSnap : null
+          )
+        );
+      }
+      return out;
+    } catch {
+      return null;
+    } finally {
+      rustCore.setProgressHandler(null);
+    }
+  };
+
+  const isRustEligible = (tc: ExecutableToolCall): boolean =>
+    !tc.parseError && RUST_TOOL_NAMES.has(tc.name);
+
   let i = 0;
   while (i < calls.length) {
+    // Build a Rust-eligible run starting at i.
+    if (isRustEligible(calls[i])) {
+      const run: ExecutableToolCall[] = [];
+      const usedTargets = new Set<string>();
+      let j = i;
+      while (j < calls.length && isRustEligible(calls[j])) {
+        const c = calls[j];
+        if (SHELL_TOOLS.has(c.name)) {
+          // Shell calls run through Rust only as a single-call run (streaming
+          // + snapshot-based change detection stay correct).
+          if (run.length > 0) break;
+          run.push(c);
+          j++;
+          break;
+        }
+        if (RUST_MUTATING_TOOLS.has(c.name)) {
+          const target = rustTargetPath(c.args);
+          if (target && usedTargets.has(target)) break;
+          if (target) usedTargets.add(target);
+        }
+        run.push(c);
+        j++;
+      }
+      const heavySingle =
+        run.length === 1 && ['grep', 'glob', 'bash', 'run_command', 'terminal'].includes(run[0].name);
+      if (run.length >= 2 || heavySingle) {
+        const rustOutcomes = await runRustRun(run);
+        if (rustOutcomes) {
+          outcomes.push(...rustOutcomes);
+          i = j;
+          continue;
+        }
+      }
+    }
     if (!calls[i].parseError && UniversalToolEngine.isReadOnlyTool(calls[i].name)) {
       const readBatch: ExecutableToolCall[] = [];
       while (i < calls.length && !calls[i].parseError && UniversalToolEngine.isReadOnlyTool(calls[i].name)) {
@@ -317,6 +431,14 @@ export async function evaluateBrainCompletionGate(params: {
         status: report.ok ? 'success' : 'failed',
         output: report.summary,
       },
+    });
+    // Live todo panel verify gating: completed steps upgrade to Verified only
+    // on a real pass; a failure sends the active step back to In Progress.
+    onEvent?.({
+      type: 'verify_result',
+      success: report.ok,
+      summary: report.summary,
+      source: 'auto-verify',
     });
 
     if (report.ok) {

@@ -154,7 +154,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   if (matching.length === 0) return null;
 
   return (
-    <div className="absolute bottom-full left-0 mb-2 w-80 bg-[#0d121f] border border-cyan-500/40 rounded-xl shadow-2xl overflow-hidden z-40 backdrop-blur-md">
+    <div className="grad-border absolute bottom-full left-0 mb-2 w-80 rounded-xl overflow-hidden z-40 backdrop-blur-md" style={{ ["--gb-fill" as any]: "rgba(5,11,26,0.97)" }}>
       <div className="px-3 py-1.5 bg-[#090d16] border-b border-[#1e293b] text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
         <Sparkles size={11} className="text-cyan-400" />
         <span>Slash Commands</span>

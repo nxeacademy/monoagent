@@ -205,6 +205,7 @@ export class SemanticIndexService {
     if (this.workspaceRoot !== root) {
       this.workspaceRoot = root;
       this.vectorStore.clear();
+      this.invalidateVectorCache();
       this.fileRecords = new Map();
       this.indexedAt = null;
       this.loadedFromDisk = false;
@@ -300,6 +301,7 @@ export class SemanticIndexService {
 
     this.fileRecords = nextRecords;
     this.vectorStore.replaceAll(nextChunks);
+    this.invalidateVectorCache();
     this.indexedAt = Date.now();
     this.loadedFromDisk = true;
     this.persist();
@@ -324,9 +326,68 @@ export class SemanticIndexService {
       throw new Error('Embedding request failed: no vector returned for query');
     }
 
-    const hits = this.vectorStore.search(queryVector, topK);
+    // Rust fast path (Performance Round 2): native cosine top-k over all chunk
+    // embeddings when the index is large; JS brute force otherwise / on any
+    // failure. Results are identical in shape and ordering semantics.
+    let hits: SearchHit[] | null = null;
+    const chunks = this.vectorStore.all();
+    if (chunks.length >= 200) {
+      hits = await this.rustSearch(queryVector, chunks, topK);
+    }
+    if (!hits) hits = this.vectorStore.search(queryVector, topK);
     this.lastSearchMs = Date.now() - startedAt;
     return hits;
+  }
+
+  private matrixCache: { count: number; dim: number; matrix: Float32Array } | null = null;
+  private matrixVersion = 0;
+  private rustLoadedVersion = -1;
+
+  public invalidateVectorCache(): void {
+    this.matrixCache = null;
+    this.matrixVersion++;
+    this.rustLoadedVersion = -1;
+  }
+
+  private async rustSearch(
+    queryVector: number[],
+    chunks: IndexedChunk[],
+    topK: number
+  ): Promise<SearchHit[] | null> {
+    try {
+      const { rustCore } = await import('./agent-runtime.js');
+      if (!(await rustCore.isAvailable())) return null;
+      const dim = chunks[0]?.vector.length || 0;
+      if (!dim) return null;
+      if (!this.matrixCache || this.matrixCache.count !== chunks.length || this.matrixCache.dim !== dim) {
+        const matrix = new Float32Array(chunks.length * dim);
+        chunks.forEach((c, i) => matrix.set(c.vector.slice(0, dim), i * dim));
+        this.matrixCache = { count: chunks.length, dim, matrix };
+      }
+      // Load the matrix into the Rust core once per index version; each query
+      // then ships only the query vector (KBs, not the whole matrix).
+      if (this.rustLoadedVersion !== this.matrixVersion) {
+        const loaded = await rustCore.vectorLoad(this.matrixCache.matrix, dim, this.matrixVersion);
+        if (!loaded) return null;
+        this.rustLoadedVersion = this.matrixVersion;
+      }
+      const r: { indices: number[]; scores: number[] } | null = await rustCore.vectorTopKCched(
+        queryVector,
+        topK,
+        this.matrixVersion
+      );
+      if (!r) return null;
+      return r.indices
+        .filter((i: number) => chunks[i])
+        .map((i: number, j: number) => ({
+          filePath: chunks[i].filePath,
+          startLine: chunks[i].startLine,
+          text: chunks[i].text,
+          score: r.scores[j] ?? 0,
+        }));
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -427,6 +488,7 @@ export class SemanticIndexService {
     const persisted = this.readPersistedIndex();
     if (!persisted) return;
     this.vectorStore.replaceAll(persisted.chunks);
+    this.invalidateVectorCache();
     this.fileRecords = new Map(Object.entries(persisted.files ?? {}));
     this.indexedAt = typeof persisted.indexedAt === 'number' ? persisted.indexedAt : null;
   }

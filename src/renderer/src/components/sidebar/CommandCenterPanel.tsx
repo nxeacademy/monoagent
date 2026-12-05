@@ -4,13 +4,13 @@ import { useAgentStore } from '../../store/agentStore';
 
 const F = () => (window as any).monoagent.features;
 const btn =
-  'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/30 text-cyan-100 text-[11px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+  'px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#1554dd] to-[#0ea5e9] hover:brightness-125 border border-cyan-300/40 text-white text-[11px] font-semibold transition-all shadow-[0_0_14px_rgba(21,84,221,0.35)] disabled:opacity-40 disabled:cursor-not-allowed';
 const btnGhost =
-  'px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-slate-200 text-[11px] font-semibold transition-colors disabled:opacity-40';
+  'px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-cyan-500/10 border border-cyan-400/25 hover:border-cyan-300/50 text-slate-200 text-[11px] font-semibold transition-colors disabled:opacity-40';
 const input =
-  'w-full bg-[#0a101f] border border-white/10 rounded-lg px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-400/50';
-const sectionTitle = 'text-[11px] font-bold tracking-widest text-cyan-300/90 uppercase';
-const card = 'rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 space-y-2';
+  'w-full bg-[#040b1c] border border-cyan-400/20 rounded-lg px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-300/60 focus:ring-1 focus:ring-cyan-400/30';
+const sectionTitle = 'text-[11px] font-bold tracking-widest text-cyan-300 uppercase';
+const card = 'grad-border rounded-xl p-3 space-y-2';
 
 export const CommandCenterPanel: React.FC = () => {
   const activeProject = useWorkspaceStore((s) => s.activeProject);
@@ -144,7 +144,7 @@ export const CommandCenterPanel: React.FC = () => {
   }, [activeProject?.path, refreshPlan, refreshSpec, refreshIndex, refreshAgents, refreshMcp, refreshSystem, refreshSchedules]);
 
   const cycleTodo = async (t: any) => {
-    const order = ['pending', 'active', 'completed', 'failed'];
+    const order = ['pending', 'active', 'completed', 'verified', 'failed'];
     const next = order[(order.indexOf(t.status) + 1) % order.length];
     const updated = await F().planUpdateTodo(t.id, next);
     setTodos(updated || []);
@@ -215,6 +215,11 @@ export const CommandCenterPanel: React.FC = () => {
                 <button className={btnGhost} disabled={busy} onClick={() => run('Clear completed', async () => setTodos(await F().planClearCompleted()))}>
                   Clear Completed
                 </button>
+              </div>
+              <div className="text-[10.5px] text-slate-500 leading-snug">
+                Manual editor for the shared todo store. During a run, the agent drives the
+                LIVE checklist pinned at the top of the chat panel (auto-advance + Verified
+                states) — both read/write the same .monoagent/todos.json.
               </div>
               <div className="space-y-1">
                 {todos.map((t) => (

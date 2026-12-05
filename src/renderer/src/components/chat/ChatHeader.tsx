@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Bot, ChevronDown, Zap, Sparkles, Plus, Code2, Key, Search } from 'lucide-react';
+import { Bot, ChevronDown, Zap, Sparkles, Plus, Code2, Key, Search, PanelRight, PanelBottom } from 'lucide-react';
 import { useAgentStore } from '../../store/agentStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { SPECIALIST_REGISTRY } from '@shared/specialists';
@@ -27,7 +27,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({ isSearchOpen, onToggleSe
     createNewSession,
   } = useAgentStore();
 
-  const { activeProject, openSettingsModal } = useWorkspaceStore();
+  const { activeProject, openSettingsModal, chatDock, setChatDock, setLayoutMode } = useWorkspaceStore();
 
   const [showSpecialistDropdown, setShowSpecialistDropdown] = useState(false);
   const [showSkillDropdown, setShowSkillDropdown] = useState(false);
@@ -209,6 +209,19 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({ isSearchOpen, onToggleSe
           )}
 
           <SessionSwitcherPopover />
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = chatDock === 'right' ? 'bottom' : 'right';
+              setChatDock(next);
+              if (next === 'bottom') setLayoutMode('code');
+            }}
+            className="p-1.5 rounded-lg bg-[#101728]/80 hover:bg-[#152038] border border-white/[0.08] hover:border-cyan-500/30 text-slate-400 hover:text-cyan-300 transition-colors cursor-pointer"
+            title={chatDock === 'right' ? 'Dock chat to bottom' : 'Dock chat to right'}
+          >
+            {chatDock === 'right' ? <PanelBottom size={13} /> : <PanelRight size={13} />}
+          </button>
 
           <button
             type="button"

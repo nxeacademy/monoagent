@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DiffEditor } from '@monaco-editor/react';
 import { Check, X, GitCompare, ListChecks } from 'lucide-react';
 import { DiffReview } from '@shared/types';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { defineMonoAgentTheme } from '../../utils/monaco-theme';
 
 interface DiffViewerProps {
   diff: DiffReview;
@@ -96,14 +97,73 @@ function applyAccepted(ops: LineOp[], accepted: Set<number>): string {
   return out.join('\n');
 }
 
+/** Convert monoagent-core (Rust Myers) hunks into the local ops/hunks model. */
+function convertRustHunks(original: string, rust: any): { ops: LineOp[]; hunks: Hunk[] } | null {
+  if (!rust || !Array.isArray(rust.hunks)) return null;
+  const origLines = (original || '').split('\n');
+  const ops: LineOp[] = [];
+  const hunks: Hunk[] = [];
+  let cursor = 1; // 1-based line in original
+  for (const rh of rust.hunks) {
+    const start = Number(rh.oldStart) || cursor;
+    while (cursor < start && cursor <= origLines.length) {
+      ops.push({ kind: 'equal', line: origLines[cursor - 1] });
+      cursor++;
+    }
+    const id = hunks.length;
+    const hunk: Hunk = { id, startLine: start, removed: [], added: [] };
+    for (const l of rh.lines || []) {
+      if (l.t === '-') {
+        hunk.removed.push(l.text);
+        ops.push({ kind: 'del', line: l.text, hunk: id });
+        cursor++;
+      } else if (l.t === '+') {
+        hunk.added.push(l.text);
+        ops.push({ kind: 'add', line: l.text, hunk: id });
+      } else {
+        ops.push({ kind: 'equal', line: l.text });
+        cursor++;
+      }
+    }
+    if (hunk.removed.length || hunk.added.length) hunks.push(hunk);
+  }
+  while (cursor <= origLines.length) {
+    ops.push({ kind: 'equal', line: origLines[cursor - 1] });
+    cursor++;
+  }
+  return { ops, hunks };
+}
+
 export const DiffViewer: React.FC<DiffViewerProps> = ({ diff, onAccept, onReject }) => {
   const [showHunks, setShowHunks] = useState(false);
   const [accepted, setAccepted] = useState<Set<number>>(new Set());
   const [writeStatus, setWriteStatus] = useState('');
-  const { ops, hunks } = useMemo(
+  const [rustDiff, setRustDiff] = useState<{ ops: LineOp[]; hunks: Hunk[] } | null>(null);
+  const localDiff = useMemo(
     () => computeHunks(diff.originalContent || '', diff.proposedContent || ''),
     [diff.originalContent, diff.proposedContent]
   );
+  // Rust diff engine (Round 2): Myers hunks from monoagent-core when available;
+  // the local LCS result is the always-available fallback.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await (window as any).monoagent.features.diffHunks(
+          diff.originalContent || '',
+          diff.proposedContent || ''
+        );
+        const converted = r ? convertRustHunks(diff.originalContent || '', r) : null;
+        if (!cancelled) setRustDiff(converted);
+      } catch {
+        if (!cancelled) setRustDiff(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [diff.originalContent, diff.proposedContent]);
+  const { ops, hunks } = rustDiff ?? localDiff;
 
   const getLanguage = (path: string) => {
     if (path.endsWith('.tsx') || path.endsWith('.ts')) return 'typescript';
@@ -230,7 +290,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ diff, onAccept, onReject
           language={getLanguage(diff.filePath)}
           original={diff.originalContent}
           modified={diff.proposedContent}
-          theme="vs-dark"
+          theme="monoagent-neon"
+          beforeMount={defineMonoAgentTheme}
           options={{
             fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
             fontSize: 13,

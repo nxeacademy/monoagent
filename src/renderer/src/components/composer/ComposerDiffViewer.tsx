@@ -1,4 +1,5 @@
 import React from 'react';
+import { defineMonoAgentTheme } from '../../utils/monaco-theme';
 import { DiffEditor } from '@monaco-editor/react';
 import {
   GitCompare,
@@ -223,7 +224,8 @@ export const ComposerDiffViewer: React.FC = () => {
               language={getLanguage(activeFile.filePath)}
               original={activeFile.originalContent}
               modified={activeFile.proposedContent}
-              theme="vs-dark"
+              theme="monoagent-neon"
+              beforeMount={defineMonoAgentTheme}
               options={{
                 fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
                 fontSize: 13,

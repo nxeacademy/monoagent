@@ -56,7 +56,7 @@ export const MemoryVaultPanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0d121f]">
+    <div className="wave-tint flex flex-col h-full bg-[#060d1d]">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-[#1e293b]">
         <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase flex items-center gap-1.5">

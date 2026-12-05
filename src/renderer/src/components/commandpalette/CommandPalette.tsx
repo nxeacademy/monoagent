@@ -200,7 +200,7 @@ export const CommandPalette: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-start justify-center pt-24 p-4">
-      <div className="bg-[#0d121f] border border-[#1e293b] rounded-xl max-w-xl w-full shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+      <div className="grad-border rounded-2xl max-w-xl w-full flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-100" style={{ ["--gb-fill" as any]: "rgba(5,11,26,0.98)" }}>
         {/* Input */}
         <div className="flex items-center gap-3 px-3.5 py-3 border-b border-[#1e293b] bg-[#090d16]">
           <Search size={16} className="text-cyan-400" />

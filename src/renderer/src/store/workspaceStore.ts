@@ -22,6 +22,8 @@ interface WorkspaceState {
   activeArtifact: ArtifactItem | null;
   terminalErrorAlert: string | null;
   layoutMode: LayoutMode;
+  chatDock: 'right' | 'bottom';
+  setChatDock: (dock: 'right' | 'bottom') => void;
   activeSidebarTab: 'files' | 'search' | 'git' | 'memory' | 'specialists' | 'intel' | 'settings' | 'command';
   bottomPanelTab: 'terminal' | 'preview' | 'tests';
   isBottomOpen: boolean;
@@ -88,6 +90,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeArtifact: null,
   terminalErrorAlert: null,
   layoutMode: 'code',
+  chatDock:
+    (typeof localStorage !== 'undefined' &&
+      (localStorage.getItem('monoagent-chat-dock') as 'right' | 'bottom')) ||
+    'right',
+  setChatDock: (dock) => {
+    try {
+      localStorage.setItem('monoagent-chat-dock', dock);
+    } catch {}
+    set({ chatDock: dock });
+  },
   activeSidebarTab: 'files',
   bottomPanelTab: 'terminal',
   isBottomOpen: true,

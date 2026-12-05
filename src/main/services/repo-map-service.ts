@@ -141,6 +141,30 @@ export class RepoMapService {
   private workspaceRoot: string | null = null;
   private entries: RepoMapEntry[] = [];
   private lastBuildMs: number | null = null;
+  private lastGraph: { fileList: string[]; edges: Array<[number, number]> } | null = null;
+
+  /**
+   * Rust PageRank refresh (Performance Round 2): recomputes ranks for large
+   * graphs in monoagent-core and swaps them in. Returns false (JS ranks kept)
+   * when the core is unavailable or the graph is small. Never throws.
+   */
+  public async refreshRanksRust(): Promise<boolean> {
+    try {
+      if (!this.lastGraph || this.lastGraph.fileList.length <= 300) return false;
+      const { rustCore } = await import('./agent-runtime.js');
+      if (!(await rustCore.isAvailable())) return false;
+      const ranks = await rustCore.pageRank(this.lastGraph.fileList.length, this.lastGraph.edges);
+      if (!ranks) return false;
+      const byFile = new Map(this.lastGraph.fileList.map((f, i) => [f, ranks[i] ?? 0] as const));
+      this.entries = this.entries
+        .map((e) => ({ ...e, rank: byFile.get(e.filePath) ?? e.rank }))
+        .sort((a, b) => b.rank - a.rank || b.referencedBy - a.referencedBy);
+      this.persist(this.entries);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   setWorkspace(root: string): void {
     if (this.workspaceRoot !== root) {
@@ -238,6 +262,16 @@ export class RepoMapService {
         ranks = next;
       }
     }
+
+    // Keep the graph for the optional Rust PageRank refresh (Round 2).
+    const indexOf = new Map(fileList.map((f, i) => [f, i] as const));
+    const edgePairs: Array<[number, number]> = [];
+    for (const file of fileList) {
+      for (const target of outEdges.get(file) ?? []) {
+        edgePairs.push([indexOf.get(file)!, indexOf.get(target)!]);
+      }
+    }
+    this.lastGraph = { fileList, edges: edgePairs };
 
     const entries: RepoMapEntry[] = fileList.map((file) => ({
       filePath: file,

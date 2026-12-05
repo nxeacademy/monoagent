@@ -145,7 +145,7 @@ export const SpecialistsPanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#080d19]/95 backdrop-blur-xl select-none text-slate-200">
+    <div className="wave-tint flex flex-col h-full bg-[#080d19]/95 backdrop-blur-xl select-none text-slate-200">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08] bg-[#060a14]/90 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">

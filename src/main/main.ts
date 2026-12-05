@@ -458,6 +458,7 @@ function registerIpcHandlers() {
     planService.setPlanMode(Boolean(on));
     return planService.isPlanMode();
   });
+  ipcMain.handle(IPC_CHANNELS.PLAN_SAVE_TODOS, (_, items: unknown[]) => planService.saveTodos(items));
   ipcMain.handle(IPC_CHANNELS.PLAN_SET_TODOS, (_, items: Array<{ title: string; specialist?: string }>) =>
     planService.setTodos(Array.isArray(items) ? items : [])
   );
@@ -520,7 +521,24 @@ function registerIpcHandlers() {
     return semanticIndexService.rerank(query, hits);
   });
   ipcMain.handle(IPC_CHANNELS.SEMANTIC_STATS, () => semanticIndexService.stats());
-  ipcMain.handle(IPC_CHANNELS.REPOMAP_BUILD, () => repoMapService.build());
+  ipcMain.handle(IPC_CHANNELS.REPOMAP_BUILD, async () => {
+    const entries = repoMapService.build();
+    // Rust PageRank refresh for large graphs (no-op when core unavailable).
+    await repoMapService.refreshRanksRust();
+    return entries;
+  });
+  ipcMain.handle(IPC_CHANNELS.DIFF_HUNKS, async (_, { oldText, newText }: { oldText: string; newText: string }) => {
+    const { rustCore } = await import('./services/agent-runtime.js');
+    return rustCore.diffHunks(oldText || '', newText || '');
+  });
+  ipcMain.handle(IPC_CHANNELS.RUST_STATUS, async () => {
+    const { rustCore } = await import('./services/agent-runtime.js');
+    return { available: await rustCore.isAvailable(), path: rustCore.binaryPath() };
+  });
+  // NOTE: context_pack was benchmarked in Round 2 (JS 0.2 ms vs Rust 5.7 ms —
+  // RPC overhead dominates a trivial string op) and DROPPED from the wiring;
+  // context assembly stays in TS. The Rust method remains in the binary but
+  // is intentionally unused.
   ipcMain.handle(IPC_CHANNELS.REPOMAP_RENDER, () => repoMapService.render());
 
   ipcMain.handle(IPC_CHANNELS.MCP_CLIENT_LIST_SERVERS, () => mcpClientService.listServers());

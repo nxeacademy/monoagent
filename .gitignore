@@ -7,3 +7,6 @@ main_runtime.log
 .env.*
 *.key
 shot-tmp.js
+resources/bin/monoagent-core
+resources/bin/monoagent-core.exe
+native/monoagent-core/target/

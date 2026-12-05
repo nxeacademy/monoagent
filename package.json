@@ -1,7 +1,7 @@
 {
   "name": "monoagent",
-  "version": "1.1.0",
-  "description": "MONOAGENT \u2014 Autonomous AI Software Engineer Desktop Studio",
+  "version": "1.2.0",
+  "description": "MONOAGENT — Autonomous AI Software Engineer Desktop Studio",
   "main": "dist/main/entry.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
@@ -38,7 +38,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "publisherName": "Mono Software LGT"
     },
     "nsis": {
       "oneClick": false,
@@ -47,7 +48,17 @@
       "createStartMenuShortcut": true,
       "shortcutName": "MONOAGENT",
       "uninstallDisplayName": "MONOAGENT Studio"
-    }
+    },
+    "copyright": "Copyright © Mono Software LGT",
+    "extraResources": [
+      {
+        "from": "resources/bin",
+        "to": "bin",
+        "filter": [
+          "monoagent-core*"
+        ]
+      }
+    ]
   },
   "keywords": [
     "ai",
@@ -58,7 +69,9 @@
     "terminal",
     "monaco"
   ],
-  "author": "Imon Khan \u2014 OREXYB AG AGENCY (Founder & CEO, Lead Engineer)",
+  "author": {
+    "name": "Mono Software LGT"
+  },
   "license": "MIT",
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
