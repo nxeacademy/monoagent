@@ -188,6 +188,11 @@ export interface AgentRunBrainState {
    *  when this advances past the epoch they last passed at. */
   editEpoch: number;
   stopGatePassedAtEpoch: number;
+  /** Edit epoch at which the project's OWN build/test commands (project-
+   *  check) last passed after the most recent edit. Completion requires
+   *  this to cover the final edit epoch whenever the project defines
+   *  check commands — per-file syntax verify alone is not enough. */
+  projectCheckPassedAtEpoch: number;
   reviewPassedAtEpoch: number;
   previewCleanAtEpoch: number;
   constitutionPassedAtEpoch: number;
@@ -215,6 +220,7 @@ export function createBrainState(): AgentRunBrainState {
     autoFixNudges: 0,
     editEpoch: 0,
     stopGatePassedAtEpoch: -1,
+    projectCheckPassedAtEpoch: -1,
     reviewPassedAtEpoch: -1,
     previewCleanAtEpoch: -1,
     constitutionPassedAtEpoch: -1,
@@ -485,8 +491,15 @@ export async function executeToolBatchParallel(params: {
         if (!execResult.success) {
           brainState.lastFailedCommand = `${cmdStr}\n${execResult.output}`;
         } else {
-          brainState.lastFailedCommand = null;
-          if (/\b(tsc|test|vitest|jest|pytest|lint|build|php\s+-l|py_compile|check)\b/i.test(cmdStr)) {
+          const isCheckCmd = /\b(tsc|test|vitest|jest|pytest|lint|build|php\s+-l|py_compile|check)\b/i.test(cmdStr);
+          // A [project checks] failure (the project's own test/build suite)
+          // may ONLY be cleared by a check-like command actually passing —
+          // never by an unrelated successful shell command (e.g. `echo ok`),
+          // which previously let a run wave a failing test suite through.
+          if (!brainState.lastFailedCommand?.startsWith('[project checks]') || isCheckCmd) {
+            brainState.lastFailedCommand = null;
+          }
+          if (isCheckCmd) {
             brainState.verifiedAfterLastEdit = true;
             onEvent?.({
               type: 'verify_result',
@@ -712,6 +725,7 @@ export async function executeToolBatchParallel(params: {
         const target = mutating[mutating.length - 1];
         if (check.ok) {
           target.result.output += `\n[project checks after edit: PASS (${check.commands.join(' + ')})]`;
+          brainState.projectCheckPassedAtEpoch = brainState.editEpoch;
           if (brainState.lastFailedCommand?.startsWith('[project checks]')) {
             brainState.lastFailedCommand = null;
           }
@@ -842,6 +856,52 @@ export async function evaluateBrainCompletionGate(params: {
       reason: `A command/check failed and could not be resolved: ${snippet.slice(0, 400)}`,
       remainingTodos: remainingTitles,
     };
+  }
+
+  // Gate 2b: FINAL project-level verification — mandatory for code-writing
+  // runs. Per-file syntax verify (Gate 1) and the per-edit feedback loop do
+  // not prove the PROJECT builds/tests green: files written outside tool
+  // batches (fenced-code salvage, extra fenced blocks) never passed through
+  // the per-edit loop, and a per-edit pass can predate the final edit state.
+  // So before completion, whenever the project defines check commands
+  // (package.json lint/typecheck/check/test scripts), those commands must
+  // have passed at the CURRENT edit epoch. No commands defined => nothing
+  // to run (exempt, recorded at this epoch so discovery is not repeated).
+  if (filesWrittenByTools.size > 0 && brainState.projectCheckPassedAtEpoch < brainState.editEpoch) {
+    const finalCheck = await runProjectChecks(workspaceDir).catch(() => null);
+    if (finalCheck && finalCheck.ran) {
+      if (!finalCheck.ok) {
+        brainState.autoFixNudges++;
+        const snippet = finalCheck.summary.slice(0, 2200);
+        if (canContinue) {
+          onEvent?.({
+            type: 'status',
+            text: 'Brain: final project build/test failed — sending back to fix before completion…',
+          });
+          return {
+            shouldContinue: true,
+            correctionPrompt: `Final project-level verification FAILED. The project's own commands must pass before this run can complete:\n${snippet}\n\nFix the root cause in the workspace files now, then re-run the failing command yourself to confirm it passes. Do not claim completion while the project's build/test is red.`,
+          };
+        }
+        return {
+          shouldContinue: false,
+          incomplete: true,
+          reason: `Final project-level verification failed and the turn budget is exhausted: ${finalCheck.summary.slice(0, 400)}`,
+          remainingTodos: remainingTitles,
+        };
+      }
+      brainState.projectCheckPassedAtEpoch = brainState.editEpoch;
+      onEvent?.({
+        type: 'verify_result',
+        success: true,
+        summary: `Final project checks passed: ${finalCheck.commands.join(' + ')}`,
+        source: 'project-checks-final',
+      });
+    } else {
+      // No project check commands discovered (or the runner itself errored
+      // before running anything): nothing mandatory to run at project level.
+      brainState.projectCheckPassedAtEpoch = brainState.editEpoch;
+    }
   }
 
   // Gate 3: Incomplete plan steps (from todowrite OR a markdown plan)

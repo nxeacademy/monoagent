@@ -291,13 +291,41 @@ export class NvidiaAgentService {
     if (entries.length === 0) throw new Error('No NVIDIA API key configured.');
     let lastRes: Response | null = null;
     let lastKeyId = entries[0].id;
+    let lastNetworkError: any = null;
+    // Per-attempt timeout: previously the only abort source was the user's
+    // Stop button, so a hung connection (server accepts, never replies)
+    // hung the run FOREVER. Each attempt now also times out on its own;
+    // a timeout/network failure cools the key down and fails over to the
+    // next key, exactly like a 429/5xx.
+    const attemptTimeoutMs = Number(process.env.MONOAGENT_FETCH_TIMEOUT_MS || 120_000);
     for (const entry of entries) {
-      const res = await fetch(`${NVIDIA_NIM_BASE_URL}/chat/completions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.key}` },
-        body: JSON.stringify(reqBody),
-        signal,
-      });
+      const timeoutSignal = AbortSignal.timeout(attemptTimeoutMs);
+      const attemptSignal: AbortSignal =
+        typeof (AbortSignal as any).any === 'function'
+          ? (AbortSignal as any).any([signal, timeoutSignal])
+          : timeoutSignal;
+      let res: Response;
+      try {
+        res = await fetch(`${NVIDIA_NIM_BASE_URL}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.key}` },
+          body: JSON.stringify(reqBody),
+          signal: attemptSignal,
+        });
+      } catch (err: any) {
+        if (signal.aborted) throw err; // user Stop — never rotate/retry
+        lastNetworkError = err;
+        this.settingsStore.markKeyCooldown(entry.id, 30_000, `network error: ${err?.message || err}`);
+        const next = entries[entries.indexOf(entry) + 1];
+        if (next) {
+          this.keyRotationListener?.({
+            fromKeyId: entry.id,
+            toKeyId: next.id,
+            reason: `network error/timeout — failing over (${String(err?.message || err).slice(0, 120)})`,
+          });
+        }
+        continue;
+      }
       lastRes = res;
       lastKeyId = entry.id;
       if (res.status === 401 || res.status === 403) {
@@ -322,6 +350,14 @@ export class NvidiaAgentService {
       }
       if (res.ok) this.settingsStore.markKeySuccess(entry.id);
       return { res, keyId: entry.id };
+    }
+    if (!lastRes && lastNetworkError) {
+      // Every key failed at the network level (or timed out): surface the
+      // real error so the run ends honestly as failed — never a hang and
+      // never a false completion.
+      throw new Error(
+        `NVIDIA request failed on all ${entries.length} key(s): ${lastNetworkError?.message || lastNetworkError}`
+      );
     }
     return { res: lastRes as Response, keyId: lastKeyId };
   }
@@ -540,7 +576,19 @@ export class NvidiaAgentService {
    */
   private compactMessagesIfNeeded(messages: ChatMessage[], brainState: { latestTodos: Array<{ title: string; status: string }> }): boolean {
     const trigger = Number(process.env.MONOAGENT_COMPACT_TRIGGER_CHARS || 240_000);
-    const totalChars = messages.reduce((sum, m) => sum + String((m as any).content || '').length, 0);
+    // Count tool_call arguments too: a tool-heavy run's context lives mostly
+    // in assistant tool_calls payloads (e.g. large write_file contents), and
+    // counting only message `content` massively under-estimated the context,
+    // so compaction effectively never fired on exactly the long, tool-heavy
+    // runs that need it most (proven by the 18-step long-task test).
+    const totalChars = messages.reduce((sum, m) => {
+      let n = String((m as any).content || '').length;
+      const tcs = (m as any).tool_calls;
+      if (Array.isArray(tcs)) {
+        for (const tc of tcs) n += String(tc?.function?.arguments || '').length + String(tc?.function?.name || '').length;
+      }
+      return sum + n;
+    }, 0);
     if (totalChars <= trigger || messages.length < 10) return false;
     // Keep the last few messages verbatim. The kept window must not START
     // with an orphaned tool result (its assistant tool_call would be in
@@ -1018,8 +1066,41 @@ export class NvidiaAgentService {
           const decoder = new TextDecoder();
           let buffer = '';
 
+          // Mid-stream stall guard: a server that sends one chunk and then
+          // goes silent forever previously hung the run indefinitely on
+          // reader.read(). Each read must now produce data within the idle
+          // window or the turn fails honestly (status=failed, never a
+          // false completion and never an endless hang).
+          const streamIdleMs = Number(process.env.MONOAGENT_STREAM_IDLE_TIMEOUT_MS || 90_000);
+          const readWithIdleTimeout = async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              return await Promise.race([
+                reader.read(),
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => {
+                    // Reject FIRST: cancelling the reader first can resolve
+                    // the pending read as {done:true}, which would let the
+                    // turn end "naturally" with partial content instead of
+                    // failing honestly (observed in the stall test).
+                    reject(
+                      new Error(
+                        `NVIDIA stream stalled — no data for ${Math.round(streamIdleMs / 1000)}s (mid-stream disconnect treated as a failed turn).`
+                      )
+                    );
+                    try {
+                      void reader.cancel();
+                    } catch {}
+                  }, streamIdleMs);
+                }),
+              ]);
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          };
+
           while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await readWithIdleTimeout();
             if (done) break;
 
             buffer += decoder.decode(value, { stream: true });
@@ -1405,6 +1486,24 @@ export class NvidiaAgentService {
         }
         if (extraTouched.length > 0) {
           onEvent?.({ type: 'files_changed', directory: normDir, files: extraTouched });
+          // Extra fenced files bypassed every tool batch, so nothing has
+          // verified them yet. They must pass the SAME completion gate
+          // (per-file verify + final project checks) before they can
+          // support a "completed" verdict — previously this path wrote
+          // files after the loop and completed with no verification at all.
+          brainState.verifiedAfterLastEdit = false;
+          brainState.editEpoch++;
+          const extraGate = await evaluateBrainCompletionGate({
+            workspaceDir: normDir,
+            brainState,
+            filesWrittenByTools,
+            turn: maxTurns - 1,
+            maxTurns,
+            onEvent,
+          });
+          if (extraGate.incomplete && !incompleteReason) {
+            incompleteReason = extraGate.reason || 'Verification failed on the produced files.';
+          }
         }
       }
 
@@ -1478,6 +1577,14 @@ export class NvidiaAgentService {
           !incompleteReason
         ) {
           incompleteReason = 'Files were changed but final verification did not pass.';
+        }
+        if (
+          filesWrittenByTools.size > 0 &&
+          brainState.projectCheckPassedAtEpoch < brainState.editEpoch &&
+          !incompleteReason
+        ) {
+          incompleteReason =
+            'Files were changed but the final project-level build/test verification did not pass.';
         }
       }
 

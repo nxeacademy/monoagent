@@ -77,6 +77,19 @@ function layer12() {
   scorecard.layers['L2 scenarios (check-scenarios)'] = `${assertPass}/${assertLines.length}`;
   scorecard.failures += assertLines.length - assertPass;
 
+  // --- Layer 2c: realistic mock fixtures (run-mock-fixtures)
+  const fxFile = path.join(RESULTS, 'eval-fixtures.json');
+  const fxRun = run(ELECTRON, [path.join(ROOT, 'tests', 'evals', 'run-mock-fixtures.mjs'), fxFile]);
+  const fxMatch = /MOCK FIXTURES: (\d+)\/(\d+) passed/.exec(fxRun.out);
+  const fxPass = fxMatch ? Number(fxMatch[1]) : 0;
+  const fxTotal = fxMatch ? Number(fxMatch[2]) : 0;
+  scorecard.layers['L2 mock fixtures (run-mock-fixtures)'] = `${fxPass}/${fxTotal}`;
+  scorecard.failures += fxTotal - fxPass;
+  if (!fxMatch) {
+    scorecard.failures += 1;
+    console.log('WARN: mock fixture runner produced no summary line');
+  }
+
   // False-done incidents: a scenario that ENDED "completed" but failed at
   // least one of its assertions — the exact bug class this harness guards.
   const scenarios = readJson(scenFile) || [];
@@ -146,4 +159,12 @@ console.log(`  false-done incidents: ${scorecard.falseDoneIncidents}`);
 console.log(`  total failures: ${scorecard.failures}`);
 const green = scorecard.failures === 0 && scorecard.falseDoneIncidents === 0;
 console.log(green ? 'EVAL RESULT: GREEN' : 'EVAL RESULT: RED');
+// Persist the scorecard next to the suite result JSONs so CI can upload all
+// of them as one artifact (evals.yml) and a failure names the exact layer.
+try {
+  fs.writeFileSync(
+    path.join(RESULTS, 'eval-scorecard.json'),
+    JSON.stringify({ ...scorecard, green, generatedAt: new Date().toISOString() }, null, 2)
+  );
+} catch {}
 process.exit(green ? 0 : 1);

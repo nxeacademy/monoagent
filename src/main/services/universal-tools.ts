@@ -638,12 +638,15 @@ export class UniversalToolEngine {
               onOutputDelta?.(text);
             };
 
+            // Tool timeout: a shell command may never hang the run forever.
+            // Default 90s; overridable via env (tests use a short window).
+            const toolTimeoutMs = Number(process.env.MONOAGENT_TOOL_TIMEOUT_MS || 90_000);
             const timer = setTimeout(() => {
               timedOut = true;
               try {
                 child.kill();
               } catch {}
-            }, 90000);
+            }, toolTimeoutMs);
 
             child.stdout?.on('data', append);
             child.stderr?.on('data', append);
@@ -664,7 +667,7 @@ export class UniversalToolEngine {
                 resolve({
                   toolName,
                   success: false,
-                  output: `Timed out after 90s.\n${trimmed}`,
+                  output: `Timed out after ${Math.round(toolTimeoutMs / 1000)}s.\n${trimmed}`,
                 });
                 return;
               }

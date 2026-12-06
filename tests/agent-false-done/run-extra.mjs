@@ -227,6 +227,24 @@ mockState.mode = 'script';
 {
   const avail = await rustCore.isAvailable();
   record('rust', 'rust sidecar available', avail === true, `binary=${rustCore.binaryPath()}`);
+  if (!avail) {
+    // Stable totals across environments: previously the 6 sidecar sub-checks
+    // below were silently SKIPPED when the binary was missing, so CI reported
+    // 39/40 while local reported 46/46 for the same suite (and the one real
+    // failure — 'rust sidecar available' — was invisible in the count delta).
+    // Now every sub-check is always recorded; without the binary they are
+    // explicit failures with the reason, never silent skips.
+    for (const name of [
+      'vector top-k returns results',
+      'diff hunks computed',
+      'scanDir lists files',
+      'PageRank returns scores',
+      'repairJson fixes trailing-comma JSON',
+      'toolsBatch parallel writes land on disk',
+    ]) {
+      record('rust', name, false, 'not run: Rust sidecar unavailable in this environment (build it or see evals.yml sidecar step)');
+    }
+  }
   if (avail) {
     const topk = await rustCore.vectorTopK([1, 0, 0], new Float32Array([1, 0, 0, 0, 1, 0]), 3, 2);
     record('rust', 'vector top-k returns results', Boolean(topk && Array.isArray(topk.indices) && topk.indices.length > 0), JSON.stringify(topk)?.slice(0, 120));

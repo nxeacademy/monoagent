@@ -48,9 +48,13 @@ step "ui-smoke3 (best-agent UI)"
 timeout 560 node tests/agent-false-done/ui-smoke3.mjs "$RES/ui-smoke3.json" | tail -4
 cp "$RES/ui-smoke3.json" "$RES/ui-smoke3-cycle$N.json"
 node -e "const r=require('./$RES/ui-smoke3.json'); if (r.passed !== r.total) { console.log('ui-smoke3 has FAILURES'); process.exit(1); }" || FAIL=1
+step "robustness checks (run-robust)"
+ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron tests/agent-false-done/run-robust.mjs "$RES/robust.json" 2>/dev/null | tail -3
+cp "$RES/robust.json" "$RES/robust-cycle$N.json"
+node -e "const r=require('./$RES/robust.json'); if (r.some(x=>!x.pass)) { console.log('run-robust has FAILURES'); process.exit(1); }" || FAIL=1
 step "eval harness (layers 1+2)"
 node tests/evals/run-evals.mjs > /tmp/evals-out.txt 2>&1 || FAIL=1
-tail -7 /tmp/evals-out.txt
+tail -8 /tmp/evals-out.txt
 
 echo
 echo "=== CYCLE $N RESULT: $([ $FAIL -eq 0 ] && echo CLEAN || echo FAILURES) ==="

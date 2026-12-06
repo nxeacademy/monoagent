@@ -1,0 +1,34 @@
+[
+  {
+    "id": "backend-health-api",
+    "title": "Backend-only: Node HTTP service with a /health endpoint and tests",
+    "status": "completed",
+    "verifyExit": 0,
+    "pass": true,
+    "error": ""
+  },
+  {
+    "id": "bugfix-cart-total",
+    "title": "Bug-fix in an existing codebase: cart total applies the discount twice",
+    "status": "completed",
+    "verifyExit": 0,
+    "pass": true,
+    "error": ""
+  },
+  {
+    "id": "frontend-landing",
+    "title": "Frontend-only: build a landing page (HTML + CSS)",
+    "status": "completed",
+    "verifyExit": 0,
+    "pass": true,
+    "error": ""
+  },
+  {
+    "id": "fullstack-todo",
+    "title": "Full-stack small feature: todo app (page + client logic + API server)",
+    "status": "completed",
+    "verifyExit": 0,
+    "pass": true,
+    "error": ""
+  }
+]
