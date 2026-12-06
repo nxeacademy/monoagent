@@ -12,7 +12,7 @@
   {
     "name": "bash tool timeout fires, run recovers and completes",
     "pass": true,
-    "evidence": "status=completed elapsed=5031ms"
+    "evidence": "status=completed elapsed=5028ms"
   },
   {
     "name": "single-key HTTP 429 retries with backoff and completes",
@@ -27,17 +27,17 @@
   {
     "name": "mid-stream disconnect ends honestly (not completed, no hang)",
     "pass": true,
-    "evidence": "status=failed elapsed=32ms"
+    "evidence": "status=failed elapsed=33ms"
   },
   {
     "name": "mid-stream stall ends via idle timeout (failed, not hung, not completed)",
     "pass": true,
-    "evidence": "status=failed elapsed=1505ms"
+    "evidence": "status=failed elapsed=1506ms"
   },
   {
     "name": "hung connection ends via fetch timeout (failed, not hung)",
     "pass": true,
-    "evidence": "status=failed elapsed=1505ms"
+    "evidence": "status=failed elapsed=1504ms"
   },
   {
     "name": "long task (18 steps): completes, all files on disk",

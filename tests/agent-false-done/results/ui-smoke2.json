@@ -145,7 +145,7 @@
     {
       "name": "terminal.powershell-request-falls-back",
       "pass": true,
-      "evidence": "bash: groups: No such file or directory \u001b[?2004hroot@htch-runtime:/tmp/mono-ui2-oxvyEJ/proj# echo term-fallback-ok \u001b[?2004l term-fallback-ok \u001b[?2004hroot@htch-r"
+      "evidence": "bash: groups: No such file or directory \u001b[?2004hroot@htch-runtime:/tmp/mono-ui2-Y9von2/proj# echo term-fallback-ok \u001b[?2004l term-fallback-ok \u001b[?2004hroot@htch-r"
     },
     {
       "name": "terminal.default-tab-shell",
@@ -160,7 +160,7 @@
     {
       "name": "resume.sessions-restored",
       "pass": true,
-      "evidence": "{\"sessions\":1,\"project\":\"/tmp/mono-ui2-oxvyEJ/proj\"}"
+      "evidence": "{\"sessions\":1,\"project\":\"/tmp/mono-ui2-Y9von2/proj\"}"
     },
     {
       "name": "resume.messages-restored",

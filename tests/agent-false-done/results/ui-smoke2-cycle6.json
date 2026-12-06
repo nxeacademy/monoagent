@@ -1,0 +1,176 @@
+{
+  "passed": 34,
+  "total": 34,
+  "results": [
+    {
+      "name": "boot.bridge-and-test-hook",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "project.explorer-renders-files",
+      "pass": true,
+      "evidence": "index.html visible in Explorer"
+    },
+    {
+      "name": "settings.mock-key-saved",
+      "pass": true,
+      "evidence": "{\"provider\":\"nvidia\",\"nvidiaModel\":\"nvidia/nemotron-3-ultra-550b-a55b\",\"roleModels\":{\"orchestrator\":\"nvidia/nemotron-3-ultra-550b-a55b\",\"architect\":\"nvidia/nemotron-3-ultra-550b-a55b\",\"reviewer\":\"nvidia/nemotron-3-ultra-550b-a55b\",\"coder\":\"moonshotai/kimi-k3.1-pro\",\"frontend\":\"moonshotai/kimi-k3.1-p"
+    },
+    {
+      "name": "monaco.editor-mounts",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "monaco.type-and-ctrl-s-saves",
+      "pass": true,
+      "evidence": "edit found on disk"
+    },
+    {
+      "name": "slash./fix",
+      "pass": true,
+      "evidence": "[SKILL: Bug Investigator & Repair]\nYou are the Senior Bug Investigator & Repair Specialist.\nWhen investigating defects o"
+    },
+    {
+      "name": "slash./review",
+      "pass": true,
+      "evidence": "[SKILL: Security & Hardening Audit]\nYou are the Security & Hardening Auditor.\nWhen auditing or generating code:\n1. Enfor"
+    },
+    {
+      "name": "slash./test",
+      "pass": true,
+      "evidence": "[SKILL: Test-Driven Autopilot]\nYou are the Test-Driven Autopilot Engineer.\nWhen implementing features or fixing bugs:\n1."
+    },
+    {
+      "name": "slash./architect",
+      "pass": true,
+      "evidence": "[SKILL: Architect & Scaffold]\nYou are the Principal Architect & System Scaffolder.\nWhen tasked with creating or architec"
+    },
+    {
+      "name": "slash./ui",
+      "pass": true,
+      "evidence": "[SKILL: UI Virtuoso]\nYou are the UI Virtuoso Specialist, inspired by the highest tier of design engineering.\nWhen buildi"
+    },
+    {
+      "name": "slash./refactor",
+      "pass": true,
+      "evidence": "[SKILL: Smart Refactor]\nYou are the Smart Refactor Specialist.\nWhen refactoring or upgrading existing code:\n1. Apply SOL"
+    },
+    {
+      "name": "slash./doc",
+      "pass": true,
+      "evidence": "[SKILL: Architect & Scaffold]\nYou are the Principal Architect & System Scaffolder.\nWhen tasked with creating or architec"
+    },
+    {
+      "name": "slash./audit",
+      "pass": true,
+      "evidence": "[SKILL: Security & Hardening Audit]\nYou are the Security & Hardening Auditor.\nWhen auditing or generating code:\n1. Enfor"
+    },
+    {
+      "name": "slash./plan",
+      "pass": true,
+      "evidence": "[PLAN ONLY REQUEST]\nCreate a structured, actionable Implementation Plan in clean Markdown for: \"build a settings page\".\n"
+    },
+    {
+      "name": "slash./compact-local",
+      "pass": true,
+      "evidence": "mockRequests=0 compactMsg=true"
+    },
+    {
+      "name": "skills.active-skill-injection",
+      "pass": true,
+      "evidence": "prefix + skill prompt reached mock"
+    },
+    {
+      "name": "agent.write-file-run",
+      "pass": true,
+      "evidence": "src/agent-made.ts written by agent"
+    },
+    {
+      "name": "diff-review.opens",
+      "pass": true,
+      "evidence": "{\"mode\":\"diff\",\"dom\":true,\"diffEditor\":true}"
+    },
+    {
+      "name": "panels.mcp-and-plugins",
+      "pass": true,
+      "evidence": "MONOAGENT 10th Gen ui2-fixture JOIN Chat NVIDIA + Add key Autopilot Code Diff Review Preview Sign In Palette Ctrl+P M Agent Command Center Plan · Spec · Index · Parallel Agents · MCP · Usage Plan Spec"
+    },
+    {
+      "name": "panels.schedules",
+      "pass": true,
+      "evidence": "MONOAGENT 10th Gen ui2-fixture JOIN Chat NVIDIA + Add key Autopilot Code Diff Review Preview Sign In Palette Ctrl+P M Agent Command Center Plan · Spec · Index · Parallel Agents · MCP · Usage Plan Spec"
+    },
+    {
+      "name": "preview.static-server-serves-project",
+      "pass": true,
+      "evidence": "<!doctype html>\n<html><body><h1>UI2 Fixture</h1>\n            <script id=\"__monoa"
+    },
+    {
+      "name": "preview.detects-real-dev-server",
+      "pass": true,
+      "evidence": "[{\"port\":3000,\"label\":\"3000 (Static / Next)\",\"open\":true},{\"port\":5173,\"label\":\"5173 (Vite)\",\"open\":true},{\"port\":8080,\"label\":\"8080 (Dev Server)\",\"open\":false},{\"port\":8000,\"label\":\"8000 (Backend / API)\",\"open\":false},{\"port\":4173,\"label\":\"4173 (Vite Preview)\",\"open\":false},{\"port\":4000,\"label\":\"4000 (Node Server)\",\"open\":false},{\"port\":3001,\"label\":\"3001 (Alt Local)\",\"open\":false}]"
+    },
+    {
+      "name": "preview.panel-renders-view",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "approval.modal-appears-deny",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "approval.deny-blocks-command",
+      "pass": true,
+      "evidence": "no side-effect file"
+    },
+    {
+      "name": "approval.modal-appears-approve",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "approval.approve-runs-command",
+      "pass": true,
+      "evidence": "marker file created by approved command"
+    },
+    {
+      "name": "terminal.available-shells-linux",
+      "pass": true,
+      "evidence": "[{\"id\":\"bash\",\"name\":\"Bash\",\"shell\":\"/bin/bash\"},{\"id\":\"zsh\",\"name\":\"Zsh\",\"shell\":\"/bin/zsh\"}]"
+    },
+    {
+      "name": "terminal.powershell-request-falls-back",
+      "pass": true,
+      "evidence": "bash: groups: No such file or directory \u001b[?2004hroot@htch-runtime:/tmp/mono-ui2-ad5el6/proj# echo term-fallback-ok \u001b[?2004l term-fallback-ok \u001b[?2004hroot@htch-r"
+    },
+    {
+      "name": "terminal.default-tab-shell",
+      "pass": true,
+      "evidence": "MONOAGENT 10th Gen ui2-fixture JOIN Chat NVIDIA + Add key Autopilot Code Diff Review Preview Sign In Palette Ctrl+P M Agent Command Center Plan · Spec · Index · Parallel Agents · MCP · Usage Plan Spec"
+    },
+    {
+      "name": "renderer.no-exceptions-phase1",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "resume.sessions-restored",
+      "pass": true,
+      "evidence": "{\"sessions\":1,\"project\":\"/tmp/mono-ui2-ad5el6/proj\"}"
+    },
+    {
+      "name": "resume.messages-restored",
+      "pass": true,
+      "evidence": "{\"msgs\":9,\"content\":true,\"dom\":true}"
+    },
+    {
+      "name": "renderer.no-exceptions-phase2",
+      "pass": true,
+      "evidence": ""
+    }
+  ]
+}

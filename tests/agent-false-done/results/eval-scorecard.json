@@ -1,0 +1,12 @@
+{
+  "layers": {
+    "L1 contract (run-extra)": "46/46",
+    "L1/L2 best-agent (run-best)": "73/73",
+    "L2 scenarios (check-scenarios)": "20/20",
+    "L2 mock fixtures (run-mock-fixtures)": "4/4"
+  },
+  "falseDoneIncidents": 0,
+  "failures": 0,
+  "green": true,
+  "generatedAt": "2026-12-06T06:44:00.833Z"
+}

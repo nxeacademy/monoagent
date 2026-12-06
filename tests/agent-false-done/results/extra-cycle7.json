@@ -1,0 +1,278 @@
+[
+  {
+    "area": "nvidia",
+    "name": "settings persist across reopen",
+    "pass": true,
+    "evidence": "model=mock/model-1"
+  },
+  {
+    "area": "nvidia",
+    "name": "per-role model mapping resolves",
+    "pass": true,
+    "evidence": "orchestrator=nvidia/nemotron-3-ultra-550b-a55b, coder=moonshotai/kimi-k3.1-pro, reviewer=nvidia/nemotron-3-ultra-550b-a55b, researcher=z-ai/glm-5.3-flash"
+  },
+  {
+    "area": "nvidia",
+    "name": "no plaintext key on disk",
+    "pass": true,
+    "evidence": "key absent from settings file (memory-only or encrypted)"
+  },
+  {
+    "area": "nvidia",
+    "name": "rotate429: failover to second key succeeds",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "nvidia",
+    "name": "rotate429: failed key never retried within the run",
+    "pass": true,
+    "evidence": "key-one chat requests=1, key-two=1"
+  },
+  {
+    "area": "nvidia",
+    "name": "rotate401: failover to second key succeeds",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "nvidia",
+    "name": "rotate401: failed key never retried within the run",
+    "pass": true,
+    "evidence": "key-one chat requests=1, key-two=1"
+  },
+  {
+    "area": "nvidia",
+    "name": "live model list filters utility/embed/rerank models",
+    "pass": true,
+    "evidence": "z-ai/glm-5.3-flash, mock/model-1"
+  },
+  {
+    "area": "flows",
+    "name": "Plan Mode run ends plan_ready with zero files",
+    "pass": true,
+    "evidence": "status=plan_ready"
+  },
+  {
+    "area": "flows",
+    "name": "split phases: plan_ready then editor completes with file",
+    "pass": true,
+    "evidence": "plan=plan_ready edit=completed"
+  },
+  {
+    "area": "flows",
+    "name": "parallel runner returns per-role results",
+    "pass": true,
+    "evidence": "roles ok=2"
+  },
+  {
+    "area": "flows",
+    "name": "spec mode advances requirements -> design",
+    "pass": true,
+    "evidence": "stages: requirements -> design"
+  },
+  {
+    "area": "tools",
+    "name": "tool catalogue definition list",
+    "pass": true,
+    "evidence": "read_file,edit_file,write_file,delete_file,list_directory,glob,grep,bash,todowrite,verify_workspace,spawn_agent,undo_last_step,preview_start,preview_console,preview_screenshot"
+  },
+  {
+    "area": "tools",
+    "name": "every core tool executes successfully in temp workspace",
+    "pass": true,
+    "evidence": "write/read/edit/list/glob/grep/bash/todo/verify/delete all success"
+  },
+  {
+    "area": "tools",
+    "name": "bash output captured",
+    "pass": true,
+    "evidence": "tool-bash-ok"
+  },
+  {
+    "area": "tools",
+    "name": "unknown tool rejected cleanly",
+    "pass": true,
+    "evidence": "Unknown tool \"no_such_tool\". Available: read_file, edit_file"
+  },
+  {
+    "area": "security",
+    "name": "workspace jail blocks ../ escape",
+    "pass": true,
+    "evidence": "no file outside workspace"
+  },
+  {
+    "area": "security",
+    "name": "workspace jail blocks absolute path escape",
+    "pass": true,
+    "evidence": "no file at absolute target"
+  },
+  {
+    "area": "rust",
+    "name": "rust sidecar available",
+    "pass": true,
+    "evidence": "binary=/home/hatch/workspace/monoagent/native/monoagent-core/target/release/monoagent-core"
+  },
+  {
+    "area": "rust",
+    "name": "vector top-k returns results",
+    "pass": true,
+    "evidence": "{\"indices\":[0,1],\"scores\":[1,0]}"
+  },
+  {
+    "area": "rust",
+    "name": "diff hunks computed",
+    "pass": true,
+    "evidence": "{\"added\":1,\"hunks\":[{\"lines\":[{\"t\":\" \",\"text\":\"a\"},{\"t\":\"-\",\"text\":\"b\"},{\"t\":\"+\",\"text\":\"B\"},{\"t\":\" \",\"text\":\"c\"}],\"newC"
+  },
+  {
+    "area": "rust",
+    "name": "scanDir lists files",
+    "pass": true,
+    "evidence": "1 entries"
+  },
+  {
+    "area": "rust",
+    "name": "PageRank returns scores",
+    "pass": true,
+    "evidence": "[0.3333333333333333,0.3333333333333333,0.3333333333333333]"
+  },
+  {
+    "area": "rust",
+    "name": "repairJson fixes trailing-comma JSON",
+    "pass": true,
+    "evidence": "{\"ok\":true,\"repaired\":true,\"value\":{\"content\":\"hi\",\"path\":\"a.txt\"}}"
+  },
+  {
+    "area": "rust",
+    "name": "toolsBatch parallel writes land on disk",
+    "pass": true,
+    "evidence": "outcomes=2"
+  },
+  {
+    "area": "rust",
+    "name": "missing binary -> TS fallback still executes tools",
+    "pass": true,
+    "evidence": "isAvailable=false"
+  },
+  {
+    "area": "security",
+    "name": "permission modes gate actions (plan denies edits, allows reads; auto denies CRITICAL)",
+    "pass": true,
+    "evidence": "planEdit=deny planRead=allow autoCritical=deny"
+  },
+  {
+    "area": "security",
+    "name": "secret scanner detects + redacts NVIDIA keys",
+    "pass": true,
+    "evidence": "findings=1"
+  },
+  {
+    "area": "data",
+    "name": "todos.json + plan-mode persist across instances",
+    "pass": true,
+    "evidence": "todos=completed,pending planMode=true"
+  },
+  {
+    "area": "data",
+    "name": "todos file on disk",
+    "pass": true,
+    "evidence": ".monoagent/todos.json"
+  },
+  {
+    "area": "data",
+    "name": "memory vault save + search works",
+    "pass": true,
+    "evidence": "found=1"
+  },
+  {
+    "area": "data",
+    "name": "chat session persistence works",
+    "pass": true,
+    "evidence": "before=0 after=1"
+  },
+  {
+    "area": "jail",
+    "name": "write_file ../ escape refused, nothing written outside",
+    "pass": true,
+    "evidence": "success=false outsideExists=false"
+  },
+  {
+    "area": "jail",
+    "name": "write_file absolute escape refused",
+    "pass": true,
+    "evidence": "success=false outsideExists=false"
+  },
+  {
+    "area": "jail",
+    "name": "read/edit/delete/list/grep escapes all refused, outside file intact",
+    "pass": true,
+    "evidence": "read=false edit=false del=false list=false grep=false intact=true"
+  },
+  {
+    "area": "jail",
+    "name": "nested legit path + inside .. still work",
+    "pass": true,
+    "evidence": "write=true read=true"
+  },
+  {
+    "area": "jail",
+    "name": "write through symlinked dir escaping workspace refused",
+    "pass": true,
+    "evidence": "success=false evilExists=false"
+  },
+  {
+    "area": "jail",
+    "name": "write through in-workspace symlink still works",
+    "pass": true,
+    "evidence": "success=true"
+  },
+  {
+    "area": "jail",
+    "name": "verify_workspace escaping path refused",
+    "pass": true,
+    "evidence": "Error executing verify_workspace: Refusing path outside workspace: ../outside.tx"
+  },
+  {
+    "area": "jail",
+    "name": "CodeArtifactWriter drops traversal paths, keeps legit ones",
+    "pass": true,
+    "evidence": "good.txt"
+  },
+  {
+    "area": "jail",
+    "name": "FsService write/delete/rename outside workspace root refused",
+    "pass": true,
+    "evidence": "inside=true writeBlocked=true deleteBlocked=true intact=true renameBlocked=true"
+  },
+  {
+    "area": "jail",
+    "name": "preview serves workspace file, refuses traversal outside root",
+    "pass": true,
+    "evidence": "legit=200 traversal=403 passwd=403"
+  },
+  {
+    "area": "jail",
+    "name": "DriveService syncFile traversal refused, legit sync works",
+    "pass": true,
+    "evidence": "bad=false good=true escaped=false"
+  },
+  {
+    "area": "security",
+    "name": "agent command gate: deny blocks bash (no side effect), allow runs it",
+    "pass": true,
+    "evidence": "deniedBlocked=true allowedRan=true"
+  },
+  {
+    "area": "security",
+    "name": "gate consulted exactly once per tool call (deny)",
+    "pass": true,
+    "evidence": "consultations=1 blocked=true"
+  },
+  {
+    "area": "security",
+    "name": "gate consulted exactly once per tool call (allow)",
+    "pass": true,
+    "evidence": "consultations=1 ran=true"
+  }
+]

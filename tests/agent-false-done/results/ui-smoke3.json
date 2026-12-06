@@ -10,7 +10,7 @@
     {
       "name": "project.opened",
       "pass": true,
-      "evidence": "/tmp/mono-ui3-AlhRNI/proj"
+      "evidence": "/tmp/mono-ui3-VU9AM1/proj"
     },
     {
       "name": "modes.switcher-renders",
@@ -50,7 +50,7 @@
     {
       "name": "preview.screenshot-png-on-disk",
       "pass": true,
-      "evidence": "/tmp/mono-ui3-AlhRNI/proj/.monoagent/preview-screenshot.png size=7587"
+      "evidence": "/tmp/mono-ui3-VU9AM1/proj/.monoagent/preview-screenshot.png size=7587"
     },
     {
       "name": "recipes.panel-lists-fixture",

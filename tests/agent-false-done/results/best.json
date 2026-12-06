@@ -81,7 +81,7 @@
     "area": "ignore",
     "name": "search-service skips ignored files",
     "pass": true,
-    "evidence": "[\"/tmp/mono-best-cyEEp6/src/app.ts\"]"
+    "evidence": "[\"/tmp/mono-best-ITJX3w/src/app.ts\"]"
   },
   {
     "area": "stop-hooks",
@@ -135,7 +135,7 @@
     "area": "format",
     "name": "prettier detected from project deps + local bin",
     "pass": true,
-    "evidence": "\"/tmp/mono-best-iO1tWZ/node_modules/.bin/prettier\" --write \"/tmp/mono-best-iO1tWZ/src/c.ts\""
+    "evidence": "\"/tmp/mono-best-pboCoO/node_modules/.bin/prettier\" --write \"/tmp/mono-best-pboCoO/src/c.ts\""
   },
   {
     "area": "per-edit-checks",
@@ -201,7 +201,7 @@
     "area": "shadow-git",
     "name": "checkpoint works in a NON-git folder",
     "pass": true,
-    "evidence": "b4fa2e3a6a32"
+    "evidence": "9490cb1e91ba"
   },
   {
     "area": "shadow-git",
@@ -291,7 +291,7 @@
     "area": "trajectories",
     "name": "a finished run is recorded and listed with its earned status",
     "pass": true,
-    "evidence": "{\"runId\":\"run-mxaztn0h-hafp\",\"startedAt\":1796510258369,\"prompt\":\"write a file for the trajectory\",\"model\":\"mock/model-1\",\"status\":\"completed"
+    "evidence": "{\"runId\":\"run-mxbh5dbd-1fok\",\"startedAt\":1796539359145,\"prompt\":\"write a file for the trajectory\",\"model\":\"mock/model-1\",\"status\":\"completed"
   },
   {
     "area": "trajectories",
@@ -303,7 +303,7 @@
     "area": "trajectories",
     "name": "one-click export produces an eval case with the tool sequence",
     "pass": true,
-    "evidence": "{\"name\":\"trajectory-run-mxaztn0h-hafp\",\"prompt\":\"write a file for the trajectory\",\"expectedStatus\":\"completed\",\"toolSequence\":[\"write_file\"]"
+    "evidence": "{\"name\":\"trajectory-run-mxbh5dbd-1fok\",\"prompt\":\"write a file for the trajectory\",\"expectedStatus\":\"completed\",\"toolSequence\":[\"write_file\"]"
   },
   {
     "area": "inspector",

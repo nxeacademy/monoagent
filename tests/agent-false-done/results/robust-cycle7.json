@@ -1,0 +1,67 @@
+[
+  {
+    "name": "malformed tool JSON recovers (retry or repair), no false hang",
+    "pass": true,
+    "evidence": "status=completed file=\"recovered\" requests=3"
+  },
+  {
+    "name": "truncated tool JSON repaired, file content recovered",
+    "pass": true,
+    "evidence": "status=completed file=\"hello truncated world\""
+  },
+  {
+    "name": "bash tool timeout fires, run recovers and completes",
+    "pass": true,
+    "evidence": "status=completed elapsed=5028ms"
+  },
+  {
+    "name": "single-key HTTP 429 retries with backoff and completes",
+    "pass": true,
+    "evidence": "status=completed requests=3"
+  },
+  {
+    "name": "HTTP 500 on key 1 rotates to key 2 within the attempt",
+    "pass": true,
+    "evidence": "status=completed perKey={\"key-one\":1,\"key-two\":1}"
+  },
+  {
+    "name": "mid-stream disconnect ends honestly (not completed, no hang)",
+    "pass": true,
+    "evidence": "status=failed elapsed=33ms"
+  },
+  {
+    "name": "mid-stream stall ends via idle timeout (failed, not hung, not completed)",
+    "pass": true,
+    "evidence": "status=failed elapsed=1506ms"
+  },
+  {
+    "name": "hung connection ends via fetch timeout (failed, not hung)",
+    "pass": true,
+    "evidence": "status=failed elapsed=1504ms"
+  },
+  {
+    "name": "long task (18 steps): completes, all files on disk",
+    "pass": true,
+    "evidence": "status=completed files=8/8 requests=18"
+  },
+  {
+    "name": "long task: compaction fired and preserved the todo plan",
+    "pass": true,
+    "evidence": "compactedEvent=true"
+  },
+  {
+    "name": "long task: no remaining todos at completion (gate held)",
+    "pass": true,
+    "evidence": "remaining=[]"
+  },
+  {
+    "name": "failing project test suite can never complete (ends incomplete)",
+    "pass": true,
+    "evidence": "status=incomplete requests=24"
+  },
+  {
+    "name": "project suite green after repair -> completes (gate satisfied)",
+    "pass": true,
+    "evidence": "status=completed requests=4"
+  }
+]
