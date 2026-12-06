@@ -14,7 +14,6 @@ import {
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useTerminalStore } from '../../store/terminalStore';
-import { TokenUsageMeter } from '../chat/TokenUsageMeter';
 import { SPECIALIST_REGISTRY } from '@shared/specialists';
 import { GitRepoStatus } from '@shared/types';
 
@@ -155,9 +154,6 @@ export const StatusBar: React.FC = () => {
 
       {/* Right Items */}
       <div className="flex items-center gap-3">
-        {/* Token Usage Meter */}
-        <TokenUsageMeter compact />
-
         {/* Model */}
         <div className="flex items-center gap-1.5 text-slate-300">
           <Cpu size={12} className="text-violet-400" />

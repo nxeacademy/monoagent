@@ -19,7 +19,6 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useTerminalStore } from '../../store/terminalStore';
 import { SlashCommandMenu, filterSlashCommands } from './SlashCommandMenu';
 import { MentionMenu } from './MentionMenu';
-import { TokenUsageMeter } from './TokenUsageMeter';
 import { QuickPromptsBar } from './QuickPromptsBar';
 import { sound } from '../../utils/audioFeedback';
 
@@ -37,7 +36,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const {
     messages,
     isRunning,
-    tokensUsed,
     contextFiles,
     addContextFile,
     removeContextFile,
@@ -512,20 +510,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           />
         )}
 
-        {/* High Context Hint */}
-        {tokensUsed > 120000 && !isRunning && (
-          <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-violet-950/40 border border-violet-500/30 text-[11px] text-violet-200">
-            <span className="truncate">High session tokens ({tokensUsed.toLocaleString()}).</span>
-            <button
-              type="button"
-              onClick={() => activeProject && sendPrompt(activeProject.path, '/compact')}
-              className="px-2 py-0.5 rounded-lg bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-violet-200 font-semibold shrink-0 ml-2 cursor-pointer"
-            >
-              Compact
-            </button>
-          </div>
-        )}
-
         <div
           className={`relative rounded-2xl grad-border focus-within:ring-2 focus-within:ring-cyan-400/40 transition-all p-2.5 flex flex-col gap-2`}
           style={{ ['--gb-fill' as any]: 'rgba(4,10,24,0.88)' }}
@@ -872,7 +856,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 </div>
               )}
 
-              <TokenUsageMeter align="left" />
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0 pl-1">
