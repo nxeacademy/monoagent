@@ -122,11 +122,6 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
   };
 
   const isPlaceholderThought = !thought || !thought.trim();
-  const activeTool =
-    toolCalls.find((t) => t.status === 'running') || toolCalls[toolCalls.length - 1];
-  const activeToolLabel = activeTool?.name
-    ? String(activeTool.name).replace(/^mcp__[^_]+__/, '')
-    : null;
 
   return (
     <div className="mt-1.5 mb-3 select-none text-xs font-sans min-w-0 max-w-full">
@@ -148,11 +143,14 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
           <span className="text-[11px] font-mono text-cyan-400/90 font-semibold shrink-0 tabular-nums">
             {isStreaming ? `(${seconds}s)` : `${seconds}s`}
           </span>
-          {isStreaming && activeToolLabel && (
-            <span className="ml-0.5 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[9.5px] font-mono text-cyan-300 truncate min-w-0 max-w-[160px]">
-              {activeTool?.status === 'running'
-                ? `${activeToolLabel}...`
-                : `${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}`}
+          {/* No active-tool chip in the header: at chat-panel width it was
+              squeezed to a meaningless 1-2 characters next to the
+              Auto-Scroll pill. The running tool is shown properly in the
+              trace below and in the live tool strip. Step count stays as a
+              small muted suffix when the run is not mid-tool. */}
+          {isStreaming && !hasRunningTools && toolCalls.length > 0 && (
+            <span className="text-[10px] font-mono text-slate-500 shrink-0">
+              {toolCalls.length} step{toolCalls.length === 1 ? '' : 's'}
             </span>
           )}
         </button>
