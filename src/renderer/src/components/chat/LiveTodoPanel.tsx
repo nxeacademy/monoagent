@@ -125,14 +125,14 @@ export const LiveTodoPanel: React.FC = () => {
   return (
     <div
       data-live-todo-panel
-      className="relative border-b border-cyan-400/20 bg-[#060d1d]/95 backdrop-blur-xl px-2.5 py-1.5 z-20 shrink-0"
+      className="relative border-b border-cyan-400/20 bg-[#060d1d]/95 backdrop-blur-xl px-2.5 py-1.5 z-20 shrink-0 min-w-0 overflow-hidden"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 min-w-0">
         <ListChecks size={12} className="text-cyan-300 shrink-0" />
         <span className="text-[10.5px] font-mono font-semibold text-slate-200 shrink-0">
           {doneCount}/{total}
         </span>
-        <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <div className="flex-1 min-w-[40px] h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
               allVerified

@@ -126,25 +126,25 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = memo(({ tool }) => {
   };
 
   return (
-    <div className="my-2.5 rounded-2xl glass-card overflow-hidden transition-all shadow-lg border border-white/[0.08] hover:border-cyan-500/30">
-      {/* Tool Header */}
+    <div className="my-2.5 rounded-2xl glass-card overflow-hidden transition-all shadow-lg border border-white/[0.08] hover:border-cyan-500/30 min-w-0 max-w-full">
+      {/* Tool Header — name + status badge on the first row; the command /
+          path summary wraps in a mono block below instead of truncating
+          mid-string or colliding with the badge */}
       <div
         onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center justify-between px-3.5 py-2.5 bg-white/[0.02] hover:bg-white/[0.05] cursor-pointer select-none transition-colors"
+        className="flex flex-col gap-1.5 px-3.5 py-2.5 bg-white/[0.02] hover:bg-white/[0.05] cursor-pointer select-none transition-colors min-w-0"
       >
-        <div className="flex items-center gap-2.5 truncate flex-1 mr-2">
-          <div className="w-5 h-5 rounded-md bg-white/[0.05] border border-white/[0.1] flex items-center justify-center">
-            {getToolIcon()}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-5 h-5 rounded-md bg-white/[0.05] border border-white/[0.1] flex items-center justify-center shrink-0">
+              {getToolIcon()}
+            </div>
+            <span className="font-mono text-xs font-bold text-slate-200 uppercase tracking-wider truncate">
+              {tool.name}
+            </span>
           </div>
-          <span className="font-mono text-xs font-bold text-slate-200 uppercase tracking-wider">
-            {tool.name}
-          </span>
-          <span className="text-xs text-slate-400 font-mono truncate max-w-[280px]">
-            {getSummary()}
-          </span>
-        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {tool.status === 'running' && (
             <span className="flex items-center gap-1 text-[10px] text-cyan-300 font-semibold bg-cyan-950/50 px-2.5 py-0.5 rounded-full border border-cyan-500/40 shadow-[0_0_10px_rgba(6,182,212,0.2)]">
               <Loader2 size={11} className="animate-spin" />
@@ -165,6 +165,11 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = memo(({ tool }) => {
           )}
           {isExpanded ? <ChevronDown size={14} className="text-slate-400" /> : <ChevronRight size={14} className="text-slate-400" />}
         </div>
+        </div>
+        {/* Summary (command / path / query) — wraps inside the card */}
+        <div className="text-[11px] text-slate-400 font-mono whitespace-pre-wrap break-all leading-relaxed min-w-0">
+          {getSummary()}
+        </div>
       </div>
 
       {/* Expanded Accordion Body */}
@@ -175,7 +180,7 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = memo(({ tool }) => {
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
               Parameters:
             </span>
-            <pre className="text-[11px] font-mono bg-black/40 p-2.5 rounded-xl border border-white/[0.06] text-cyan-300 overflow-x-auto whitespace-pre-wrap">
+            <pre className="text-[11px] font-mono bg-black/40 p-2.5 rounded-xl border border-white/[0.06] text-cyan-300 overflow-x-auto whitespace-pre-wrap break-all">
               {JSON.stringify(tool.input, null, 2)}
             </pre>
           </div>
@@ -215,7 +220,7 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = memo(({ tool }) => {
                   )}
                 </div>
               </div>
-              <pre className="text-[11px] font-mono bg-black/40 p-2.5 rounded-xl border border-white/[0.06] text-slate-300 overflow-x-auto whitespace-pre-wrap max-h-56 leading-relaxed">
+              <pre className="text-[11px] font-mono bg-black/40 p-2.5 rounded-xl border border-white/[0.06] text-slate-300 overflow-x-auto whitespace-pre-wrap break-all max-h-56 leading-relaxed">
                 {tool.output}
               </pre>
             </div>

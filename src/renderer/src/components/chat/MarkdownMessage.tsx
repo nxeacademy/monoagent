@@ -144,10 +144,14 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, msgId
       if (!part) return null;
 
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        // Inline code — tool names like `preview_start` / `preview_console`
+        // render as small chips. inline-block + max-w-full + break-all lets
+        // a sequence of chips wrap cleanly onto the next line at chat-panel
+        // width instead of overflowing or clipping at the panel edge.
         return (
           <code
             key={i}
-            className="px-1.5 py-0.5 mx-0.5 rounded-md bg-white/[0.08] text-cyan-300 font-mono text-[11px] border border-white/[0.08] select-text shadow-2xs"
+            className="inline-block align-middle max-w-full px-1.5 py-0.5 mx-0.5 my-0.5 rounded-md bg-white/[0.08] text-cyan-300 font-mono text-[11px] border border-white/[0.08] select-text shadow-2xs break-all whitespace-normal"
           >
             {part.slice(1, -1)}
           </code>
@@ -252,7 +256,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, msgId
   const codeFenceParts = processed.split(/(```[\s\S]*?```)/g);
 
   return (
-    <div className="markdown-body flex flex-col gap-2 text-xs text-slate-200 leading-relaxed font-sans select-text">
+    <div className="markdown-body flex flex-col gap-2 text-xs text-slate-200 leading-relaxed font-sans select-text min-w-0 max-w-full break-words [overflow-wrap:anywhere]">
       {codeFenceParts.map((section, secIdx) => {
         if (section.startsWith('```') && section.endsWith('```')) {
           const lines = section.slice(3, -3).trim().split('\n');

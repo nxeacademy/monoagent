@@ -326,7 +326,7 @@ export const ChatPanel: React.FC = () => {
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={handleDragLeave}
       onDrop={handleDropFiles}
-      className={`flex flex-col h-full bg-[#070b14] relative focus:outline-none ${
+      className={`flex flex-col h-full min-w-0 overflow-hidden bg-[#070b14] relative focus:outline-none ${
         chatDock === 'bottom' ? 'border-t border-cyan-400/25' : 'border-l border-[#1e293b]'
       }`}
     >
@@ -385,32 +385,56 @@ export const ChatPanel: React.FC = () => {
       {/* Live Todo Panel — pinned in the fixed header area (never scrolls) */}
       <LiveTodoPanel />
 
-      {/* Live Execution Telemetry Strip */}
+      {/* Live Execution Telemetry Strip — two-line grouped layout: primary
+          row = agent/tool summary + elapsed + Stop; secondary row = turn /
+          context / elapsed metadata as small muted chips that wrap. The old
+          single crammed line clipped at chat-panel width. */}
       {isRunning && (
-        <div className="relative px-3 py-1.5 border-b border-cyan-500/25 bg-[#081020]/95 flex items-center justify-between gap-2 text-[10.5px] font-mono z-20">
+        <div className="relative px-3 py-2 border-b border-cyan-500/25 bg-[#081020]/95 flex flex-col gap-1.5 text-[10.5px] font-mono z-20 min-w-0">
           <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-cyan-500/0 via-cyan-400 to-violet-500/0 animate-pulse" />
           <div className="flex items-center gap-2 min-w-0">
             <Loader2 size={11} className="text-cyan-400 animate-spin shrink-0" />
             <span className="text-cyan-200 font-semibold shrink-0">
               NVIDIA
             </span>
-            <span className="text-slate-400 truncate">
+            <span className="text-slate-400 truncate min-w-0 flex-1">
               {activeRunningTool
                 ? `${activeRunningTool.name} (${currentToolCalls.length} tool${currentToolCalls.length === 1 ? '' : 's'})`
                 : currentThought
                   ? 'Reasoning…'
                   : 'Generating…'}
             </span>
+            <button
+              type="button"
+              onClick={abortPrompt}
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[9.5px] cursor-pointer transition-colors shrink-0"
+              title="Stop active run (Esc)"
+            >
+              <Square size={8} />
+              <span>Stop</span>
+            </button>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center flex-wrap gap-1.5 min-w-0">
             {runBudget && (
-              <span className="px-1.5 py-0.2 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-[9px]" title="Live run budget: turn, estimated context size, compaction state">
-                turn {runBudget.turn}/{runBudget.maxTurns} · ~{Math.round(runBudget.estContextTokens / 100) / 10}k ctx
-                {runBudget.compacted ? ' · compacted' : ''}
-              </span>
+              <>
+                <span className="px-1.5 py-0.2 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-[9px]" title="Current turn of the run budget">
+                  turn {runBudget.turn}/{runBudget.maxTurns}
+                </span>
+                <span className="px-1.5 py-0.2 rounded bg-white/[0.04] border border-white/[0.1] text-slate-400 text-[9px]" title="Estimated context size">
+                  ~{Math.round(runBudget.estContextTokens / 100) / 10}k ctx
+                </span>
+                {runBudget.compacted && (
+                  <span className="px-1.5 py-0.2 rounded bg-violet-500/15 border border-violet-400/30 text-violet-200 text-[9px]">
+                    compacted
+                  </span>
+                )}
+              </>
             )}
+            <span className="px-1.5 py-0.2 rounded bg-white/[0.04] border border-white/[0.1] text-cyan-300 text-[9px] tabular-nums" title="Elapsed run time">
+              {runElapsedSec}s
+            </span>
             {lastKeyRotation && (
-              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/35 text-amber-200 text-[9px]" title={`NVIDIA key rotated: ${lastKeyRotation.reason}`}>
+              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/35 text-amber-200 text-[9px] max-w-full truncate" title={`NVIDIA key rotated: ${lastKeyRotation.reason}`}>
                 key rotated · {lastKeyRotation.reason}
               </span>
             )}
@@ -419,16 +443,6 @@ export const ChatPanel: React.FC = () => {
                 +{queuedPrompts.length} queued
               </span>
             )}
-            <span className="text-cyan-300 tabular-nums">{runElapsedSec}s</span>
-            <button
-              type="button"
-              onClick={abortPrompt}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[9.5px] cursor-pointer transition-colors"
-              title="Stop active run (Esc)"
-            >
-              <Square size={8} />
-              <span>Stop</span>
-            </button>
           </div>
         </div>
       )}
@@ -509,7 +523,7 @@ export const ChatPanel: React.FC = () => {
         onKeyDown={handleScrollKeys}
         tabIndex={0}
         data-chat-scroller
-        className="flex-1 overflow-y-auto px-3.5 py-4 flex flex-col gap-4 relative focus:outline-none"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-4 flex flex-col gap-4 relative focus:outline-none min-w-0"
       >
         {messages.length === 0 ? (
           <ChatEmptyState onSelectPrompt={(p) => setExternalDraft(p)} />

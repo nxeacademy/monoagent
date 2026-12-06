@@ -129,13 +129,15 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
     : null;
 
   return (
-    <div className="mt-1.5 mb-3 select-none text-xs font-sans">
-      {/* Antigravity-Style Header: "Thinking (14s) ⌄" or "Thought for 14s ›" + Auto-Scroll controls */}
-      <div className="flex items-center justify-between py-0.5 px-1 rounded-md hover:bg-white/[0.04] transition-colors">
+    <div className="mt-1.5 mb-3 select-none text-xs font-sans min-w-0 max-w-full">
+      {/* Header: spinner + label + elapsed aligned on the left, small
+          controls next, and the collapsible chevron pinned to the far
+          right — clean padding, nothing cramped or misaligned. */}
+      <div className="flex items-center flex-wrap gap-x-2 gap-y-1 py-1.5 px-1.5 rounded-md hover:bg-white/[0.04] transition-colors min-w-0">
         <button
           type="button"
           onClick={() => setIsExpanded(!isExpanded)}
-          className="flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer group min-w-0"
+          className="flex items-center gap-2 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer group min-w-0 flex-1"
         >
           {isStreaming ? (
             <Loader2 size={12} className="text-cyan-400 animate-spin shrink-0" />
@@ -143,20 +145,15 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
           <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 shrink-0">
             {isStreaming ? 'Thinking' : 'Thought for'}
           </span>
-          <span className="text-[11px] font-mono text-cyan-400/90 font-semibold shrink-0">
+          <span className="text-[11px] font-mono text-cyan-400/90 font-semibold shrink-0 tabular-nums">
             {isStreaming ? `(${seconds}s)` : `${seconds}s`}
           </span>
           {isStreaming && activeToolLabel && (
-            <span className="ml-0.5 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[9.5px] font-mono text-cyan-300 truncate max-w-[160px]">
+            <span className="ml-0.5 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[9.5px] font-mono text-cyan-300 truncate min-w-0 max-w-[160px]">
               {activeTool?.status === 'running'
                 ? `${activeToolLabel}...`
                 : `${toolCalls.length} step${toolCalls.length === 1 ? '' : 's'}`}
             </span>
-          )}
-          {isExpanded ? (
-            <ChevronDown size={12} className="text-slate-500 group-hover:text-slate-300 transition-transform shrink-0" />
-          ) : (
-            <ChevronRight size={12} className="text-slate-500 group-hover:text-slate-300 transition-transform shrink-0" />
           )}
         </button>
 
@@ -217,11 +214,21 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
             </button>
           </div>
         )}
+
+        {/* Collapsible chevron — pinned to the far right of the header */}
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="p-1 rounded text-slate-500 hover:text-slate-300 hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 self-center"
+          title={isExpanded ? 'Collapse' : 'Expand'}
+        >
+          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        </button>
       </div>
 
       {/* Expanded Antigravity Trace Steps */}
       {isExpanded && (
-        <div className="mt-1 ml-2 pl-2.5 border-l border-cyan-500/20 flex flex-col gap-1 text-[11px] font-mono leading-relaxed text-slate-400 animate-in fade-in duration-150">
+        <div className="mt-1 ml-2 pl-2.5 border-l border-cyan-500/20 flex flex-col gap-1.5 text-[11px] font-mono leading-relaxed text-slate-400 animate-in fade-in duration-150 min-w-0">
           {/* Tool Invocation Items */}
           {toolCalls
             .filter((tool, idx, self) => {
@@ -350,10 +357,10 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
                   ? tool.output.trim().split(/\r?\n/).slice(-6).join('\n')
                   : '';
               return (
-                <div key={tool.id} className="flex flex-col gap-1">
+                <div key={tool.id} className="flex flex-col gap-1 min-w-0">
                   <div
                     onClick={() => setActiveStepDetail(activeStepDetail === tool.id ? null : tool.id)}
-                    className="flex items-center justify-between gap-1.5 hover:text-slate-200 cursor-pointer transition-colors py-0.5"
+                    className="flex items-center justify-between gap-1.5 hover:text-slate-200 cursor-pointer transition-colors py-0.5 min-w-0"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       {tool.status === 'running' && (
@@ -362,11 +369,13 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
                       <span className="text-slate-400 shrink-0">
                         {tool.status === 'running' ? 'Running' : 'Ran command'}
                       </span>
-                      <span className="text-cyan-300 truncate max-w-[240px]">
-                        "{cmd || 'command'}"
-                      </span>
                     </div>
                     <ChevronRight size={10} className="text-slate-600 shrink-0" />
+                  </div>
+                  {/* Command text wraps inside its own mono block — never
+                      truncated mid-string, never pushes past the panel */}
+                  <div className="px-2 py-1 rounded-lg bg-[#04070f] border border-cyan-500/20 text-cyan-300 whitespace-pre-wrap break-all leading-relaxed max-h-24 overflow-y-auto">
+                    {cmd || 'command'}
                   </div>
                   {liveTail && (
                     <pre className="p-2 rounded-lg bg-[#04070f] border border-cyan-500/25 text-[10px] font-mono text-emerald-300/90 whitespace-pre-wrap break-all max-h-24 overflow-y-auto">

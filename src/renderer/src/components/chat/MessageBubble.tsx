@@ -178,7 +178,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
     return (
       <div
         data-msg-id={msg.id}
-        className={`group/msg flex flex-col gap-1.5 text-xs leading-relaxed ${
+        className={`group/msg flex flex-col gap-1.5 text-xs leading-relaxed w-full min-w-0 ${
           isUser ? 'items-end' : 'items-start'
         }`}
       >
@@ -228,7 +228,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
               <span className="text-slate-200 font-bold">{specialistDef.name}</span>
 
               {msg.modelId && (
-                <span className="px-1.5 py-0.2 rounded-md text-[9px] font-mono bg-white/[0.05] text-slate-300 border border-white/[0.08] truncate max-w-[130px]">
+                <span className="px-1.5 py-0.2 rounded-md text-[9px] font-mono bg-white/[0.05] text-slate-300 border border-white/[0.08] truncate min-w-0 max-w-[130px]" title={msg.modelId}>
                   {msg.modelId}
                 </span>
               )}
@@ -275,7 +275,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
 
         {/* Message Bubble */}
         <div
-          className={`relative overflow-hidden p-3.5 rounded-2xl max-w-[94%] transition-all ${
+          className={`relative overflow-hidden p-3.5 rounded-2xl max-w-[94%] min-w-0 transition-all ${
             isUser
               ? 'bg-gradient-to-br from-cyan-600/95 via-cyan-600/90 to-sky-600/90 text-white rounded-tr-xs shadow-[0_6px_25px_rgba(6,182,212,0.22)] border border-cyan-400/40 backdrop-blur-xl'
               : parsedError
@@ -363,7 +363,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
               </div>
             </div>
           ) : isUser ? (
-            <div className="whitespace-pre-wrap select-text">{msg.content}</div>
+            <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] select-text min-w-0">{msg.content}</div>
           ) : (
             <>
               {/* Thinking & Tool Trace */}
@@ -528,22 +528,28 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
                     ? active.output.trim().split(/\r?\n/).slice(-4).join('\n')
                     : '';
                   return (
-                    <div className="mt-2 rounded-xl bg-[#050914]/90 border border-cyan-500/35 px-2.5 py-2 font-mono text-[10.5px] flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-2 text-cyan-200">
-                        <span className="flex items-center gap-1.5 min-w-0 truncate">
+                    <div className="mt-2 rounded-xl bg-[#050914]/90 border border-cyan-500/35 px-2.5 py-2 font-mono text-[10.5px] flex flex-col gap-1.5 min-w-0 max-w-full overflow-hidden">
+                      {/* Header row: tool name + status badge, badge never
+                          collides with the command (it lives on its own row) */}
+                      <div className="flex items-center justify-between gap-2 text-cyan-200 min-w-0">
+                        <span className="flex items-center gap-1.5 min-w-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping shrink-0" />
-                          <span className="font-bold uppercase text-cyan-300 shrink-0">
+                          <span className="font-bold uppercase text-cyan-300 truncate">
                             {active.name}
                           </span>
-                          {target && (
-                            <span className="text-slate-300 truncate">{String(target)}</span>
-                          )}
                         </span>
-                        <span className="text-[9.5px] text-amber-300 shrink-0">
+                        <span className="text-[9.5px] text-amber-300 shrink-0 px-1.5 py-0.2 rounded-full bg-amber-500/10 border border-amber-400/30">
                           {running.length > 1 ? `${running.length} active` : 'live'}
                           {kb}
                         </span>
                       </div>
+                      {/* Command/path as a proper mono block: wraps inside
+                          the card instead of truncating mid-string */}
+                      {target && (
+                        <div className="px-2 py-1.5 rounded-lg bg-black/50 border border-white/[0.06] text-[10.5px] text-slate-200 whitespace-pre-wrap break-all leading-relaxed max-h-24 overflow-y-auto">
+                          {String(target)}
+                        </div>
+                      )}
                       {outTail && (
                         <pre className="p-1.5 rounded-lg bg-black/50 border border-white/[0.06] text-[10px] text-emerald-300/90 whitespace-pre-wrap break-all max-h-20 overflow-y-auto">
                           {outTail}
