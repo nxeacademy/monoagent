@@ -1,0 +1,228 @@
+[
+  {
+    "id": "S1-todowrite-then-stop-then-work",
+    "chatRequests": 10,
+    "resultSuccess": true,
+    "resultStatus": "completed",
+    "remainingTodos": [],
+    "outputTail": "The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.Implemented the landing page and finished all steps.",
+    "filesOnDisk": [
+      "index.html",
+      "styles.css"
+    ],
+    "fileContents": {
+      "index.html": "<!doctype html>\n<html><head><title>Coffee</title></head><body><h1>Hero</h1></body></html>\n",
+      "styles.css": "body{margin:0}\n"
+    },
+    "verifyEvents": [
+      true
+    ],
+    "runFinishedEvent": [
+      {
+        "success": true,
+        "status": "completed"
+      }
+    ],
+    "taskPlanEvents": 2
+  },
+  {
+    "id": "S2-markdown-plan-then-work",
+    "chatRequests": 7,
+    "resultSuccess": true,
+    "resultStatus": "completed",
+    "remainingTodos": [],
+    "outputTail": "# Implementation Plan: Coffee shop landing page\n\n## 3. Step-by-Step Implementation Tasks\n- [ ] Create index.html with hero section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.Implemented the landing page and finished all steps.",
+    "filesOnDisk": [
+      "index.html",
+      "styles.css"
+    ],
+    "fileContents": {
+      "index.html": "<!doctype html>\n<html><head><title>Coffee</title></head><body><h1>Hero</h1></body></html>\n",
+      "styles.css": "body{margin:0}\n"
+    },
+    "verifyEvents": [
+      true
+    ],
+    "runFinishedEvent": [
+      {
+        "success": true,
+        "status": "completed"
+      }
+    ],
+    "taskPlanEvents": 2
+  },
+  {
+    "id": "S2b-markdown-plan-forever-never-works",
+    "chatRequests": 24,
+    "resultSuccess": false,
+    "resultStatus": "incomplete",
+    "remainingTodos": [
+      "Create index.html with hero section",
+      "Create styles.css",
+      "Verify the page renders"
+    ],
+    "outputTail": "o section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.\n\n⚠️ **Run incomplete — this task is NOT finished.** 3 plan step(s) were never implemented before the turn budget ran out.\n\n**Remaining steps:**\n- Create index.html with hero section\n- Create styles.css\n- Verify the page renders\n\nAsk me to **continue** and I will resume from the remaining steps.",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [
+      {
+        "success": false,
+        "status": "incomplete"
+      }
+    ],
+    "taskPlanEvents": 1
+  },
+  {
+    "id": "S3-plan-only-flow",
+    "chatRequests": 1,
+    "resultSuccess": true,
+    "resultStatus": "plan_ready",
+    "remainingTodos": [
+      "Create index.html with hero section",
+      "Create styles.css",
+      "Verify the page renders"
+    ],
+    "outputTail": "# Implementation Plan: Coffee shop landing page\n\n## 3. Step-by-Step Implementation Tasks\n- [ ] Create index.html with hero section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [
+      {
+        "success": true,
+        "status": "plan_ready"
+      }
+    ],
+    "taskPlanEvents": 1
+  },
+  {
+    "id": "S4-http-500-error",
+    "chatRequests": 1,
+    "resultSuccess": false,
+    "resultStatus": "failed",
+    "remainingTodos": [],
+    "outputTail": "NVIDIA NIM HTTP 500: {\"error\":{\"message\":\"mock upstream exploded\"}}",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [
+      {
+        "success": false,
+        "status": "failed"
+      }
+    ],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S4b-stream-abort-mid-task",
+    "chatRequests": 2,
+    "resultSuccess": false,
+    "resultStatus": "failed",
+    "remainingTodos": [
+      "Create index.html with hero section",
+      "Create styles.css",
+      "Verify the page renders"
+    ],
+    "outputTail": "terminated",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [
+      {
+        "success": false,
+        "status": "failed"
+      }
+    ],
+    "taskPlanEvents": 1
+  },
+  {
+    "id": "S5-verify-fails-then-model-fixes",
+    "chatRequests": 5,
+    "resultSuccess": true,
+    "resultStatus": "completed",
+    "remainingTodos": [],
+    "outputTail": "Done.Done.Fixed and done.",
+    "filesOnDisk": [
+      "app.js"
+    ],
+    "fileContents": {
+      "app.js": "function ok() { return 1; }\nconsole.log(ok());\n"
+    },
+    "verifyEvents": [
+      false,
+      false,
+      true
+    ],
+    "runFinishedEvent": [
+      {
+        "success": true,
+        "status": "completed"
+      }
+    ],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S5b-verify-fails-never-fixed",
+    "chatRequests": 24,
+    "resultSuccess": false,
+    "resultStatus": "incomplete",
+    "remainingTodos": [],
+    "outputTail": " \"/tmp/monoagent-scn-S5b-verify-fails-never-fixed-qJtJxC/app.js\"\n/tmp/monoagent-scn-S5b-verify-fails-never-fixed-qJtJxC/app.js:1\nfunction broken( { return 1;\n                          ^\n\nSyntaxError: Unexpected number\n    at wrapSafe (node:internal/modules/cjs/loader:1861:18)\n    at checkSyntax (node:internal/main/check_syntax:88:3)\n\nNode.js v24.22.1\n\nAsk me to **continue** and I will resume from the remaining steps.",
+    "filesOnDisk": [
+      "app.js"
+    ],
+    "fileContents": {
+      "app.js": "function broken( { return 1;\n"
+    },
+    "verifyEvents": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "runFinishedEvent": [
+      {
+        "success": false,
+        "status": "incomplete"
+      }
+    ],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S6-qa-question-no-work-needed",
+    "chatRequests": 1,
+    "resultSuccess": true,
+    "resultStatus": "completed",
+    "remainingTodos": [],
+    "outputTail": "It is a small demo project used for testing the agent.",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [
+      {
+        "success": true,
+        "status": "completed"
+      }
+    ],
+    "taskPlanEvents": 0
+  }
+]

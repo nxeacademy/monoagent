@@ -80,7 +80,9 @@ export const TerminalPanel: React.FC = () => {
 
   const handleCreateDefaultTab = () => {
     const cwd = activeProject?.path || '';
-    createTab(cwd, 'powershell.exe', 'PowerShell');
+    // No explicit shell: the store resolves the platform default from the
+    // available-shells list (PowerShell on Windows, bash/zsh elsewhere).
+    createTab(cwd);
   };
 
   const handleCreateCustomShell = (shellPath: string, name: string) => {
@@ -120,7 +122,7 @@ export const TerminalPanel: React.FC = () => {
     if (!isSplitMode) {
       if (tabs.length === 1) {
         const cwd = activeProject?.path || '';
-        await createTab(cwd, 'powershell.exe', 'PowerShell 2');
+        await createTab(cwd, undefined, `${availableShells[0]?.name || 'Terminal'} 2`);
       }
       setIsSplitMode(true);
     } else {

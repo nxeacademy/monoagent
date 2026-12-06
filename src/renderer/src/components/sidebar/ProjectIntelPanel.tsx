@@ -22,7 +22,7 @@ export const ProjectIntelPanel: React.FC = () => {
   const handleRunScript = async (scriptName: string) => {
     if (!activeProject) return;
     const cmd = `${manifest?.packageManager === 'pnpm' ? 'pnpm' : 'npm'} run ${scriptName}\r`;
-    const tabId = await createTab(activeProject.path, 'powershell.exe');
+    const tabId = await createTab(activeProject.path);
     setBottomPanelTab('terminal');
     // Send command to terminal
     setTimeout(() => {

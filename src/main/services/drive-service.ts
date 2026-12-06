@@ -11,6 +11,7 @@ import {
   UserAccount,
 } from '../../shared/types';
 import { AuthService } from './auth-service';
+import { resolveInsideWorkspace } from './path-jail';
 
 const FIVE_TB_BYTES = 5 * 1024 * 1024 * 1024 * 1024; // 5TB in bytes
 
@@ -153,8 +154,12 @@ export class DriveCloudService extends EventEmitter {
         return { success: false, error: 'Access Denied: You cannot write to another tenant sandbox.' };
       }
 
-      const tenantFolder = path.join(this.driveBaseDir, 'tenants', tenantId, projectName);
-      const targetFilePath = path.join(tenantFolder, relativePath);
+      // Workspace jail (Finding E-1): tenantId / projectName / relativePath
+      // are caller-influenced — resolve each level through the jail so a
+      // `../` in any of them cannot escape the tenant sandbox.
+      const tenantsRoot = path.join(this.driveBaseDir, 'tenants');
+      const tenantFolder = resolveInsideWorkspace(tenantsRoot, path.join(tenantId, projectName));
+      const targetFilePath = resolveInsideWorkspace(tenantFolder, relativePath);
 
       const targetDir = path.dirname(targetFilePath);
       if (!fs.existsSync(targetDir)) {
@@ -254,9 +259,19 @@ export class DriveCloudService extends EventEmitter {
       percentage: 0,
     } as CloudSyncEvent);
 
+    // Jail the cloud destination (Finding E-1): projectName is caller input.
+    let cloudProjectDir: string;
+    try {
+      cloudProjectDir = resolveInsideWorkspace(
+        path.join(this.driveBaseDir, 'tenants'),
+        path.join(tenantId, cleanProjectName)
+      );
+    } catch (err: any) {
+      return { success: false, syncedCount: 0, totalBytes: 0, error: err?.message || 'Invalid project path.' };
+    }
     for (const relPath of filesToSync) {
       const srcPath = path.join(localProjectPath, relPath);
-      const destPath = path.join(this.driveBaseDir, 'tenants', tenantId, cleanProjectName, relPath);
+      const destPath = resolveInsideWorkspace(cloudProjectDir, relPath);
 
       const destDir = path.dirname(destPath);
       if (!fs.existsSync(destDir)) {
@@ -325,7 +340,17 @@ export class DriveCloudService extends EventEmitter {
       return { success: false, filesRestored: 0, error: 'Access Denied: You cannot download another user\'s project.' };
     }
 
-    const cloudProjectDir = path.join(this.driveBaseDir, 'tenants', targetTenantId, projectName);
+    // Jail the cloud source dir (Finding E-1): projectName is caller input and
+    // must not traverse into another tenant's folder.
+    let cloudProjectDir: string;
+    try {
+      cloudProjectDir = resolveInsideWorkspace(
+        path.join(this.driveBaseDir, 'tenants'),
+        path.join(targetTenantId, projectName)
+      );
+    } catch (err: any) {
+      return { success: false, filesRestored: 0, error: err?.message || 'Invalid project path.' };
+    }
     if (!fs.existsSync(cloudProjectDir)) {
       return { success: false, filesRestored: 0, error: 'Cloud project folder does not exist on 5TB drive.' };
     }

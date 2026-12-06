@@ -1,0 +1,10 @@
+{
+  "id": "implement-palindrome",
+  "title": "Implement a stubbed function",
+  "files": {
+    "pal.js": "export function isPalindrome(s) {\n  // TODO: implement (case-insensitive, ignore non-alphanumeric)\n  return false;\n}\n",
+    "pal.test.mjs": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { isPalindrome } from './pal.js';\ntest('racecar', () => assert.equal(isPalindrome('Racecar'), true));\ntest('phrase', () => assert.equal(isPalindrome('A man, a plan, a canal: Panama'), true));\ntest('nope', () => assert.equal(isPalindrome('hello'), false));\n"
+  },
+  "prompt": "Implement isPalindrome in pal.js per its TODO so the tests in pal.test.mjs pass. Run the tests to verify.",
+  "verify": "node --test pal.test.mjs"
+}

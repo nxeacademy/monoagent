@@ -1,0 +1,27 @@
+name: Evals
+
+# Layer 1 (contract suites) + Layer 2 (scripted false-done scenarios) on
+# every push/PR. Layer 3 (real-model tasks) is intentionally NOT run here:
+# it needs a real NVIDIA key and is executed manually with
+# `NVIDIA_API_KEY=... node tests/evals/run-evals.mjs --layer3`.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Run eval layers 1+2 (mock endpoint, deterministic)
+        run: node tests/evals/run-evals.mjs

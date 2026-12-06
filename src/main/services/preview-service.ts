@@ -2,6 +2,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as net from 'net';
+import { isPathInsideWorkspace } from './path-jail';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -25,6 +26,27 @@ export class PreviewService {
   private server: http.Server | null = null;
   private port: number = 3000;
   private activeWorkspaceRoot: string = '';
+  /** Console entries captured from served pages (best-agent #4): the
+   *  injected bridge POSTs them to /__monoagent/console so the agent's
+   *  preview_console tool can read them in the main process. */
+  private consoleEntries: Array<{ level: string; message: string; time: number }> = [];
+
+  public recordConsoleEntry(level: string, message: string): void {
+    this.consoleEntries.push({ level, message: String(message).slice(0, 2000), time: Date.now() });
+    if (this.consoleEntries.length > 300) this.consoleEntries.splice(0, this.consoleEntries.length - 300);
+  }
+
+  public getConsoleEntries(): Array<{ level: string; message: string; time: number }> {
+    return [...this.consoleEntries];
+  }
+
+  public clearConsoleEntries(): void {
+    this.consoleEntries = [];
+  }
+
+  public isRunning(): boolean {
+    return this.server !== null;
+  }
 
   constructor() {
     this.startServer();
@@ -126,6 +148,24 @@ export class PreviewService {
         reqPath = '/index.html';
       }
 
+      // Console capture endpoint (#4): the injected bridge POSTs page
+      // console entries here for the agent's preview_console tool.
+      if (reqPath === '/__monoagent/console' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            if (parsed && typeof parsed.level === 'string') {
+              this.recordConsoleEntry(parsed.level, String(parsed.message || ''));
+            }
+          } catch {}
+          res.writeHead(204);
+          res.end();
+        });
+        return;
+      }
+
       let filePath = path.join(this.activeWorkspaceRoot, reqPath);
 
       // If filePath does not exist, check subfolders like /portfolio or /src
@@ -174,6 +214,15 @@ export class PreviewService {
         filePath = path.join(filePath, 'index.html');
       }
 
+      // Workspace jail (Finding E-1): the request URL is attacker-controlled
+      // input — `..` segments or absolute paths must never let this server
+      // serve files outside the workspace root.
+      if (!isPathInsideWorkspace(this.activeWorkspaceRoot, filePath)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('403: Refusing to serve a path outside the workspace.');
+        return;
+      }
+
       if (!fs.existsSync(filePath)) {
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`
@@ -213,6 +262,11 @@ export class PreviewService {
                       return typeof a === 'object' ? JSON.stringify(a) : String(a);
                     }).join(' ');
                     window.parent.postMessage({ type: 'MONOAGENT_CONSOLE', level: level, message: str, time: Date.now() }, '*');
+                    // Also report to the preview server itself so the agent's
+                    // preview_console tool can read the page console (#4).
+                    try {
+                      fetch('/__monoagent/console', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: level, message: str }) }).catch(function(){});
+                    } catch(e) {}
                   } catch(e) {}
                 }
                 var _log = console.log, _warn = console.warn, _err = console.error;

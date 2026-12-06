@@ -232,9 +232,27 @@ export class PlanService {
    * KEEP_VERBATIM_TURNS turns are kept verbatim, every older turn is folded
    * into a plain-text summary made of a short excerpt per turn.
    */
-  compactHistory(history: HistoryTurn[], focus?: string): CompactResult {
+  compactHistory(
+    history: HistoryTurn[],
+    focus?: string,
+    todos?: Array<{ title: string; status: string }>
+  ): CompactResult {
+    // The active task list is serialised VERBATIM into the summary (#10):
+    // a summary that loses the plan loses the run's thread.
+    const todoBlock =
+      todos && todos.length > 0
+        ? [
+            '',
+            '[ACTIVE TASK LIST — preserved verbatim through compaction]',
+            ...todos.map((t) => `- [${t.status === 'completed' || t.status === 'done' ? 'x' : ' '}] ${t.title} (${t.status})`),
+          ]
+        : [];
     if (history.length <= KEEP_VERBATIM_TURNS) {
-      return { summary: '', kept: history.map((t) => ({ ...t })), compactedCount: 0 };
+      return {
+        summary: todoBlock.length > 0 ? todoBlock.join('\n').trim() : '',
+        kept: history.map((t) => ({ ...t })),
+        compactedCount: 0,
+      };
     }
     const older = history.slice(0, history.length - KEEP_VERBATIM_TURNS);
     const kept = history.slice(history.length - KEEP_VERBATIM_TURNS);
@@ -248,6 +266,7 @@ export class PlanService {
       const excerpt = turn.content.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_EXCERPT_CHARS);
       lines.push(`- ${turn.role}: ${excerpt}`);
     }
+    lines.push(...todoBlock);
     return {
       summary: lines.join('\n'),
       kept: kept.map((t) => ({ ...t })),

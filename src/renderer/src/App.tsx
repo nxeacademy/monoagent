@@ -127,12 +127,33 @@ export const App: React.FC = () => {
       } else if (event.type === 'task_plan' && Array.isArray(event.steps)) {
         setCurrentTaskSteps(event.steps);
         syncTaskPlan(event.steps);
+      } else if (event.type === 'run_finished') {
+        // Authoritative run outcome from the main process. The store tags the
+        // final message with this status in sendPrompt's finally block; here
+        // we only surface it in the thought line so an incomplete/failed run
+        // never looks like a clean finish while it settles.
+        if (event.status === 'incomplete') {
+          setCurrentThought('⚠ Run incomplete — remaining steps are listed in the chat. Type "continue" to resume.');
+        } else if (event.status === 'failed') {
+          setCurrentThought('❌ Run failed — see the chat for details.');
+        } else if (event.status === 'plan_ready') {
+          setCurrentThought('🧭 Plan ready — not yet implemented.');
+        }
       } else if (event.type === 'verify_result') {
         applyVerifyResult({ success: Boolean(event.success), summary: event.summary || '' });
       } else if (event.type === 'thought_ended') {
         // Keep currentThought intact so agentStore snapshots it onto msg.thought in finally
       } else if (event.type === 'tokens') {
         addTokens(Number(event.prompt || 0), Number(event.completion || 0));
+      } else if (event.type === 'budget') {
+        useAgentStore.getState().setRunBudget({
+          turn: Number(event.turn || 0),
+          maxTurns: Number(event.maxTurns || 0),
+          estContextTokens: Number(event.estContextTokens || 0),
+          compacted: Boolean(event.compacted),
+        });
+      } else if (event.type === 'key_rotation') {
+        useAgentStore.getState().noteKeyRotation(String(event.reason || 'key rotated'));
       } else if (event.type === 'text' && text) {
         const isDirective =
           text.includes('[WORKSPACE DIRECTORY:') || text.includes('[HOST OS:');
@@ -180,6 +201,8 @@ export const App: React.FC = () => {
     });
 
     // 5. Load recent project or current directory + its persisted chat sessions
+    // Crash-safe resume (#13): if the previous process died mid-run, offer it.
+    useAgentStore.getState().checkInterruptedRun();
     window.monoagent.memory.getProjects().then((projects: Project[]) => {
       if (projects.length > 0) {
         const proj = projects[0];

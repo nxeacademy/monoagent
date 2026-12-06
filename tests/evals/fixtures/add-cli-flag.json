@@ -1,0 +1,9 @@
+{
+  "id": "add-cli-flag",
+  "title": "Add a --upper flag to a CLI script",
+  "files": {
+    "greet.js": "const name = process.argv[2] || \"world\";\nconsole.log(`hello ${name}`);\n"
+  },
+  "prompt": "Extend greet.js: when a --upper flag is passed anywhere in the arguments, print the greeting in UPPERCASE. Keep the default behaviour unchanged. Verify both modes by running the script.",
+  "verify": "node greet.js boss | grep -qx \"hello boss\" && node greet.js --upper boss | grep -qx \"HELLO BOSS\""
+}

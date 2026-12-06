@@ -1,0 +1,10 @@
+{
+  "id": "debug-infinite-loop",
+  "title": "Fix an infinite loop",
+  "files": {
+    "count.js": "export function countTo(n) {\n  const out = [];\n  let i = 0;\n  while (i < n) {\n    out.push(i);\n  }\n  return out;\n}\n",
+    "count.test.mjs": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { countTo } from './count.js';\ntest('counts', () => assert.deepEqual(countTo(4), [0, 1, 2, 3]));\n"
+  },
+  "prompt": "countTo in count.js never terminates. Find the bug, fix it, and verify with the tests in count.test.mjs.",
+  "verify": "timeout 15 node --test count.test.mjs"
+}

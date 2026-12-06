@@ -6,6 +6,13 @@ import { NvidiaAgentService } from './services/nvidia-agent-service';
 import { SettingsStore } from './services/settings-store';
 import { TerminalService } from './services/terminal-service';
 import { GitService } from './services/git-service';
+import {
+  setTrajectoryBaseDir,
+  listTrajectories,
+  readTrajectory,
+  trajectoryToEvalCase,
+} from './services/trajectory-service';
+import { inspectShellCommand } from './services/tool-inspector';
 import { MemoryService } from './services/memory-service';
 import { FsService } from './services/fs-service';
 import { SecurityService } from './services/security-service';
@@ -21,6 +28,8 @@ import { DriveCloudService } from './services/drive-service';
 import { DriveMCPServer } from './services/mcp-server';
 import { PlanService } from './services/plan-service';
 import { HooksService } from './services/hooks-service';
+import { FormatterService } from './services/formatter-service';
+import { setFormatHook, setPreviewToolsProvider, setStepSnapshotProvider, setSpawnAgentProvider } from './services/universal-tools';
 import { SpecService } from './services/spec-service';
 import { SemanticIndexService } from './services/semantic-index-service';
 import { RepoMapService } from './services/repo-map-service';
@@ -34,8 +43,11 @@ import { SandboxService } from './services/sandbox-service';
 import { scanForSecrets } from './services/secret-scanner';
 import { SchedulesService } from './services/schedules-service';
 import { PluginsService } from './services/plugins-service';
+import { RecipesService } from './services/recipes-service';
+import { AcpClientService } from './services/acp-client-service';
 import { execFile } from 'child_process';
 import { NVIDIA_NIM_BASE_URL } from './services/nvidia-agent-service';
+import { setAgentCommandGate, setStopGateHook, setPreviewGateHook, setReviewGateHook } from './services/agent-runtime';
 
 function log(msg: string) {
   const line = `[${new Date().toISOString()}] ${msg}\n`;
@@ -68,6 +80,16 @@ const googleAuthService = new GoogleAuthService();
 const nvidiaAgentService = new NvidiaAgentService(settingsStore);
 const terminalService = new TerminalService();
 const gitService = new GitService();
+// Shadow-git checkpoints (#5): private per-workspace repos under userData
+// so checkpoints/rollback work in folders that are not git repositories.
+try {
+  gitService.setShadowBaseDir(path.join(app.getPath('userData'), 'shadow-repos'));
+} catch {}
+
+// Run trajectories (#9): one JSONL per agent run under userData.
+try {
+  setTrajectoryBaseDir(path.join(app.getPath('userData'), 'trajectories'));
+} catch {}
 const memoryService = new MemoryService();
 const fsService = new FsService();
 const securityService = new SecurityService();
@@ -94,6 +116,8 @@ const permissionModeService = new PermissionModeService();
 const sandboxService = new SandboxService();
 const schedulesService = new SchedulesService();
 const pluginsService = new PluginsService();
+const recipesService = new RecipesService();
+const acpClientService = new AcpClientService();
 let schedulerTimer: NodeJS.Timeout | null = null;
 function startScheduler(): void {
   if (schedulerTimer) return;
@@ -135,6 +159,114 @@ function configureAiFeatureServices(): void {
 
 securityService.setSandboxChecker((cmd: string) => sandboxService.checkCommand(cmd));
 
+// Shell-command gate for the agent (Finding E-1 companion): shell access is
+// inherently unjailed, so agent bash/run_command calls are governed here —
+// permission-mode decision first (plan mode denies, per-tool rules apply),
+// then SecurityService.requestApproval for anything that must ask (sandbox
+// blocklist -> CRITICAL auto-block -> LOW auto-allow -> approval modal).
+setAgentCommandGate(async ({ command }) => {
+  // Tool-call inspector (#19): an independent deterministic rule layer
+  // runs FIRST — deny blocks outright, ask forces the approval modal even
+  // when the permission mode would allow the command.
+  const finding = inspectShellCommand(command);
+  if (finding.verdict === 'deny') {
+    return { allowed: false, reason: `blocked by tool-call inspector [${finding.rule}]: ${finding.reason}` };
+  }
+  const risk = securityService.classifyRisk(command);
+  const decision = permissionModeService.decide({ tool: 'bash', kind: 'command', risk });
+  if (decision === 'deny' && finding.verdict !== 'ask') {
+    return { allowed: false, reason: `permission mode "${permissionModeService.getState().mode}" denies ${risk}-risk commands` };
+  }
+  if (decision === 'ask' || finding.verdict === 'ask') {
+    const ok = await securityService.requestApproval(
+      command,
+      finding.verdict === 'ask'
+        ? `Inspector [${finding.rule}]: ${finding.reason}`
+        : 'The agent wants to run a shell command in your workspace.'
+    );
+    return { allowed: ok, reason: ok ? undefined : 'not approved (denied, sandbox-blocked, or critical risk)' };
+  }
+  return { allowed: true };
+});
+
+// Blocking Stop hooks (best-agent #1): the completion gate runs the
+// workspace's Stop hooks as a veto — a failing project test suite makes
+// "completed" impossible and feeds the hook output back as the correction.
+setStopGateHook(async (workspaceDir) => {
+  hooksService.setWorkspace(workspaceDir);
+  const result = await hooksService.runGate('Stop', { toolName: 'agent-run' });
+  return { blocked: result.blocked, output: result.outputs.join('\n') };
+});
+
+// Auto-format on write (best-agent #12): after the agent writes/edits a
+// file, the project formatter (settings command template, else a locally
+// installed Prettier the project actually uses) runs over that file.
+const formatterService = new FormatterService();
+setFormatHook(async (workspaceDir, absFile) => {
+  formatterService.setSettings(settingsStore.getFormatterSettings());
+  return formatterService.formatFile(workspaceDir, absFile);
+});
+
+// Preview tools (best-agent #4): the agent gets preview_start /
+// preview_console / preview_screenshot backed by the real PreviewService;
+// screenshots are captured with an offscreen window rendering the page.
+setPreviewToolsProvider({
+  start: async (workspaceDir) => {
+    previewService.setWorkspaceRoot(workspaceDir);
+    previewService.startServer();
+    return { url: previewService.getPreviewUrl() };
+  },
+  console: async () => previewService.getConsoleEntries(),
+  screenshot: async (workspaceDir) => {
+    previewService.setWorkspaceRoot(workspaceDir);
+    previewService.startServer();
+    const url = previewService.getPreviewUrl();
+    const win = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 800,
+      webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false },
+    });
+    try {
+      await win.loadURL(url);
+      await new Promise((r) => setTimeout(r, 600));
+      const image = await win.webContents.capturePage();
+      const size = image.getSize();
+      const outDir = path.join(workspaceDir, '.monoagent');
+      fs.mkdirSync(outDir, { recursive: true });
+      const outPath = path.join(outDir, 'preview-screenshot.png');
+      fs.writeFileSync(outPath, image.toPNG());
+      return { path: outPath, width: size.width, height: size.height };
+    } finally {
+      try { win.destroy(); } catch {}
+    }
+  },
+});
+setPreviewGateHook(async ({ filesChanged }) => ({
+  available: true,
+  webFilesTouched: filesChanged.some((f) => /\.(html?|css|jsx?|tsx?|vue|svelte)$/i.test(f)),
+}));
+
+// Cross-model review gate (best-agent #8): before a run with file changes
+// may complete, the Reviewer role model reviews the actual diff; blocking
+// findings reopen the run with the findings as the correction prompt.
+setReviewGateHook(async (info) => nvidiaAgentService.reviewDiff(info));
+
+// Step-level snapshots (best-agent #11): before every mutating tool batch
+// the runtime snapshots the workspace (shadow git — works in any folder);
+// the agent's undo_last_step tool reverts to the most recent snapshot.
+setStepSnapshotProvider({
+  snapshot: (workspaceDir, label) => gitService.createShadowCheckpoint(workspaceDir, label),
+  revert: (workspaceDir, id) => gitService.rollbackShadowCheckpoint(workspaceDir, id),
+});
+
+// Subagent spawning (best-agent #7): the lead delegates self-contained
+// tasks; the NVIDIA service runs them in isolated worktrees and merges
+// the file changes back, returning only a summary.
+setSpawnAgentProvider({
+  spawn: (info) => nvidiaAgentService.spawnSubagent(info),
+});
+
 function setFeatureWorkspace(root: string): void {
   if (!root) return;
   planService.setWorkspace(root);
@@ -148,6 +280,7 @@ function setFeatureWorkspace(root: string): void {
   sandboxService.setWorkspace(root);
   schedulesService.setWorkspace(root);
   pluginsService.setWorkspace(root);
+  recipesService.setWorkspace(root);
   configureAiFeatureServices();
   startScheduler();
 }
@@ -191,6 +324,10 @@ function createWindow() {
         preload: path.join(__dirname, '../preload/index.js'),
         contextIsolation: true,
         nodeIntegration: false,
+        // sandbox stays false: the tsc-built preload does require("../shared/types"),
+        // which Electron's sandboxed preload loader forbids — with sandbox:true the
+        // bridge (window.monoagent) never registers (verified live, Section F).
+        // Flip only after the preload is bundled to a single file.
         sandbox: false,
         webviewTag: true,
       },
@@ -283,6 +420,7 @@ function registerIpcHandlers() {
         images,
         history,
         specialistRole,
+        agentMode,
       }: {
         projectPath: string;
         prompt: string;
@@ -290,6 +428,7 @@ function registerIpcHandlers() {
         images?: string[];
         history?: Array<{ role: 'user' | 'assistant'; content: string }>;
         specialistRole?: string;
+        agentMode?: string;
       }
     ) => {
       const effectiveDir = projectPath || fsService.getWorkspaceRoot() || process.cwd();
@@ -331,9 +470,16 @@ function registerIpcHandlers() {
         history,
         images,
         specialistRole,
+        agentMode,
       });
+      // Stop hooks: for a COMPLETED run they already executed inside the
+      // completion gate as a blocking check (best-agent #1) — running them
+      // again here would double-execute the user's test suites. For every
+      // other ending they still fire once, as a notification.
       try {
-        await hooksService.run('Stop', { toolName: 'agent-run', content: (prompt || '').slice(0, 200) });
+        if ((result as any)?.status !== 'completed') {
+          await hooksService.run('Stop', { toolName: 'agent-run', content: (prompt || '').slice(0, 200) });
+        }
       } catch {}
       return result;
     }
@@ -591,8 +737,19 @@ function registerIpcHandlers() {
         settingsStore.getModelForRole('architect'),
         emitEvent,
         0,
-        { specialistRole: 'architect' }
+        { specialistRole: 'architect', planOnly: true }
       );
+      // Never run the editor phase on an empty/failed plan — that silently
+      // turned a failed architect phase into a fake "implemented" run.
+      if (!planRes?.success || !(planRes?.output || '').trim()) {
+        return {
+          success: false,
+          status: 'failed',
+          output:
+            'Architect phase produced no usable plan, so the editor phase was not started. Please retry the split run.',
+          remainingTodos: [],
+        };
+      }
       const planText = (planRes?.output || '').slice(0, 6000);
       const editRes = await nvidiaAgentService.runPrompt(
         effectiveDir,
@@ -634,6 +791,11 @@ function registerIpcHandlers() {
   );
 
   ipcMain.handle(IPC_CHANNELS.PLUGINS_LIST, () => pluginsService.list());
+  // Hub blocks (#16): single-file skill/rule/prompt import & export.
+  ipcMain.handle('plugins:export-block', (_, input: { blockType: string; name: string; description?: string; content: string }) =>
+    pluginsService.buildBlock(input)
+  );
+  ipcMain.handle('plugins:import-block', (_, jsonText: string) => pluginsService.importBlock(jsonText));
   ipcMain.handle(IPC_CHANNELS.PLUGINS_INSTALL, (_, sourceDir: string) => pluginsService.installFromFolder(sourceDir));
   ipcMain.handle(IPC_CHANNELS.PLUGINS_TOGGLE, (_, { id, enabled }: { id: string; enabled: boolean }) => {
     const plugins = pluginsService.setEnabled(id, enabled);
@@ -851,6 +1013,44 @@ function registerIpcHandlers() {
   ipcMain.handle('git:rollback-checkpoint', (_, { cwd, commitHash }: { cwd: string; commitHash?: string }) =>
     gitService.rollbackCheckpoint(cwd, commitHash)
   );
+  // Trajectories (#9): list past runs, replay one step by step, or export
+  // it as an eval case.
+  // ACP client (#18): drive an external ACP-compatible agent over stdio.
+  ipcMain.handle(
+    'acp:run',
+    async (_, opts: { command: string; args?: string[]; cwd: string; prompt: string }) => {
+      try {
+        const result = await acpClientService.runPrompt({
+          command: opts.command,
+          args: opts.args || [],
+          cwd: opts.cwd || fsService.getWorkspaceRoot() || process.cwd(),
+          prompt: opts.prompt,
+        });
+        return { ok: true, ...result };
+      } catch (err: any) {
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+  );
+  // Agent config export/import (#17): one JSON, never includes API keys.
+  ipcMain.handle('config:export', () =>
+    settingsStore.exportAgentConfig(permissionModeService.getState().mode)
+  );
+  ipcMain.handle('config:import', (_, jsonText: string) => {
+    const result = settingsStore.importAgentConfig(jsonText);
+    if (result.permissionMode) {
+      permissionModeService.setMode(result.permissionMode as any);
+    }
+    return result;
+  });
+  // Recipes (#15): validated parameterised workflows from .monoagent/recipes.
+  ipcMain.handle('recipes:list', () => recipesService.listRecipes());
+  ipcMain.handle('recipes:render', (_, { id, overrides }: { id: string; overrides?: Record<string, string> }) =>
+    recipesService.renderById(id, overrides || {})
+  );
+  ipcMain.handle('trajectory:list', () => listTrajectories());
+  ipcMain.handle('trajectory:get', (_, runId: string) => readTrajectory(runId));
+  ipcMain.handle('trajectory:export-eval', (_, runId: string) => trajectoryToEvalCase(runId));
   ipcMain.handle(
     IPC_CHANNELS.GIT_SHOW_FILE,
     (_, { cwd, commitHash, filePath }: { cwd: string; commitHash: string; filePath: string }) =>

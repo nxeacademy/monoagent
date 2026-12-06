@@ -1,0 +1,106 @@
+{
+  "passed": 20,
+  "total": 20,
+  "results": [
+    {
+      "name": "boot.bridge-and-test-hook",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "project.opened",
+      "pass": true,
+      "evidence": "/tmp/mono-ui3-WI7P6l/proj"
+    },
+    {
+      "name": "modes.switcher-renders",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "modes.switcher-sets-store-mode",
+      "pass": true,
+      "evidence": "agentMode=architect"
+    },
+    {
+      "name": "rewind.write-run-created-file",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "rewind.code-and-conversation-rewound",
+      "pass": true,
+      "evidence": "clicked=true fileGone=true turnRemoved=true"
+    },
+    {
+      "name": "remember.captured-to-monoagent-md",
+      "pass": true,
+      "evidence": "## Learnings  - Always prefer tabs over spaces in this project "
+    },
+    {
+      "name": "resume.banner-renders-for-crashed-run",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "resume.click-resumes-the-run",
+      "pass": true,
+      "evidence": "resumed=true bannerGone=true"
+    },
+    {
+      "name": "preview.screenshot-png-on-disk",
+      "pass": true,
+      "evidence": "/tmp/mono-ui3-WI7P6l/proj/.monoagent/preview-screenshot.png size=7587"
+    },
+    {
+      "name": "recipes.panel-lists-fixture",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "recipes.run-sends-rendered-prompt",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "acp.section-renders",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "trajectories.listed-with-status",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "trajectories.replay-opens",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "blocks.section-renders",
+      "pass": true,
+      "evidence": "pluginsTab=true"
+    },
+    {
+      "name": "blocks.import-installs-plugin",
+      "pass": true,
+      "evidence": "confirmed=true onDisk=true"
+    },
+    {
+      "name": "config.settings-opens",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "config.export-produces-json",
+      "pass": true,
+      "evidence": ""
+    },
+    {
+      "name": "ui.no-renderer-exceptions",
+      "pass": true,
+      "evidence": ""
+    }
+  ]
+}

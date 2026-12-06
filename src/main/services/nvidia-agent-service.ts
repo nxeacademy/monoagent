@@ -1,5 +1,9 @@
 import * as path from 'path';
 import * as fs from 'fs';
+import { execFile } from 'child_process';
+import { createHash } from 'crypto';
+import { getAgentIgnore } from './agent-ignore';
+import { TrajectoryRecorder, persistTrajectory } from './trajectory-service';
 import { app } from 'electron';
 import { DEFAULT_NVIDIA_MODEL, ModelConfig } from '../../shared/types';
 import { UniversalToolEngine } from './universal-tools';
@@ -10,10 +14,24 @@ import {
   AgentRunOptions,
   buildClaudeCodeSystemPrompt,
   createBrainState,
+  denyToolsForMode,
   evaluateBrainCompletionGate,
   executeToolBatchParallel,
   isActionCodePrompt,
+  mergePlanTodosIntoBrain,
+  remainingBrainTodos,
+  roleForMode,
 } from './agent-runtime';
+
+export type AgentRunStatus = 'completed' | 'incomplete' | 'failed' | 'plan_ready';
+
+export interface AgentRunResult {
+  success: boolean;
+  output: string;
+  status: AgentRunStatus;
+  /** Titles of plan steps still unfinished when the run ended (for resume). */
+  remainingTodos: string[];
+}
 
 export const NVIDIA_NIM_BASE_URL =
   process.env.NVIDIA_NIM_BASE_URL || 'https://integrate.api.nvidia.com/v1';
@@ -225,6 +243,9 @@ function processChunkWithThinkTags(
 export class NvidiaAgentService {
   private settingsStore: SettingsStore;
   private activeAbortController: AbortController | null = null;
+  /** All in-flight run controllers (lead + subagent runs, #7). A user Stop
+   *  aborts every one of them; a sub-run must never abort its lead. */
+  private abortControllers = new Set<AbortController>();
   private cachedLiveModels: ModelConfig[] | null = null;
 
   constructor(settingsStore: SettingsStore) {
@@ -253,6 +274,10 @@ export class NvidiaAgentService {
     } catch {}
   }
 
+  /** Key-rotation listener (#10): set per run so the UI can show WHEN and
+   *  WHY the active key changed instead of failing silently. */
+  private keyRotationListener: ((info: { fromKeyId: string; toKeyId: string; reason: string }) => void) | null = null;
+
   /**
    * One chat-completion attempt sequence across the key vault:
    * 401/403 -> mark key invalid, fail over to the next key (never retry the same key);
@@ -277,10 +302,22 @@ export class NvidiaAgentService {
       lastKeyId = entry.id;
       if (res.status === 401 || res.status === 403) {
         this.settingsStore.markKeyInvalid(entry.id, `HTTP ${res.status}`);
+        const next = entries[entries.indexOf(entry) + 1];
+        if (next) {
+          this.keyRotationListener?.({ fromKeyId: entry.id, toKeyId: next.id, reason: `HTTP ${res.status} — key rejected` });
+        }
         continue;
       }
       if ((res.status === 429 || res.status >= 500) && entries.length > 1) {
         this.settingsStore.markKeyCooldown(entry.id, 60_000, `HTTP ${res.status}`);
+        const next = entries[entries.indexOf(entry) + 1];
+        if (next) {
+          this.keyRotationListener?.({
+            fromKeyId: entry.id,
+            toKeyId: next.id,
+            reason: res.status === 429 ? 'HTTP 429 — rate limited' : `HTTP ${res.status} — server error`,
+          });
+        }
         continue;
       }
       if (res.ok) this.settingsStore.markKeySuccess(entry.id);
@@ -399,12 +436,280 @@ export class NvidiaAgentService {
   }
 
   public abortCurrentRun() {
+    for (const controller of this.abortControllers) {
+      try {
+        controller.abort();
+      } catch {}
+    }
+    this.abortControllers.clear();
     if (this.activeAbortController) {
       try {
         this.activeAbortController.abort();
       } catch {}
       this.activeAbortController = null;
     }
+  }
+
+  /**
+   * Cross-model review (best-agent #8): the Reviewer role model — a
+   * DIFFERENT model from the one that wrote the code — reviews the run's
+   * actual diff before completion. Returns null when no verdict could be
+   * obtained (no key, network error, unparseable reply): the gate treats
+   * null as "no verdict", but a BLOCKING verdict binds.
+   */
+  public async reviewDiff(info: {
+    workspaceDir: string;
+    filesChanged: string[];
+  }): Promise<{ blocking: boolean; findings: string } | null> {
+    try {
+      const diff = await this.buildReviewDiff(info.workspaceDir, info.filesChanged);
+      if (!diff.trim()) return { blocking: false, findings: '' };
+      const model = this.settingsStore.getModelForRole('reviewer');
+      const reqBody = {
+        model,
+        stream: false,
+        temperature: 0.1,
+        max_tokens: 1200,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are a strict senior code reviewer. You review a diff produced by another AI engineer. Report ONLY defects that would break correctness, security, or the stated behaviour — not style preferences. Answer in exactly this format:\nVERDICT: APPROVE\nor\nVERDICT: BLOCKING\n- <finding 1>\n- <finding 2>',
+          },
+          {
+            role: 'user',
+            content: `Review this diff from workspace "${info.workspaceDir}". Files changed: ${info.filesChanged.map((f) => path.basename(f)).join(', ')}\n\n${diff.slice(0, 24000)}`,
+          },
+        ],
+      };
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60_000);
+      try {
+        const { res } = await this.fetchChatCompletion(reqBody, controller.signal);
+        if (!res.ok) return null;
+        const data: any = await res.json().catch(() => null);
+        const content = String(data?.choices?.[0]?.message?.content || '');
+        if (/VERDICT:\s*BLOCKING/i.test(content)) {
+          return { blocking: true, findings: content.replace(/VERDICT:\s*BLOCKING/i, '').trim() || content };
+        }
+        if (/VERDICT:\s*APPROVE/i.test(content)) return { blocking: false, findings: '' };
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  /** git diff when the workspace is a repo; otherwise the files themselves. */
+  private async buildReviewDiff(workspaceDir: string, filesChanged: string[]): Promise<string> {
+    const relFiles = filesChanged
+      .map((f) => path.relative(workspaceDir, f).replace(/\\/g, '/'))
+      .filter((f) => f && !f.startsWith('..'));
+    if (relFiles.length > 0) {
+      try {
+        const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
+          execFile(
+            'git',
+            ['-C', workspaceDir, 'diff', '--no-color', 'HEAD', '--', ...relFiles],
+            { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+            (err, stdout) => (err ? reject(err) : resolve({ stdout: String(stdout) }))
+          );
+        });
+        if (stdout.trim()) return stdout;
+      } catch {}
+    }
+    const parts: string[] = [];
+    for (const abs of filesChanged.slice(0, 8)) {
+      try {
+        const content = fs.readFileSync(abs, 'utf8');
+        parts.push(`--- ${path.relative(workspaceDir, abs).replace(/\\/g, '/')} (new content) ---\n${content.slice(0, 6000)}`);
+      } catch {}
+    }
+    return parts.join('\n\n');
+  }
+
+  /**
+   * Fold the middle of the run's message list into a summary when the
+   * estimated context crosses the trigger (default ~60k tokens ≈ 240k
+   * chars; tunable via MONOAGENT_COMPACT_TRIGGER_CHARS). The cut is made
+   * at the LAST user message so the in-flight turn (assistant tool calls +
+   * their results) is never split. The todo list is preserved verbatim.
+   * Returns true when a compaction happened.
+   */
+  private compactMessagesIfNeeded(messages: ChatMessage[], brainState: { latestTodos: Array<{ title: string; status: string }> }): boolean {
+    const trigger = Number(process.env.MONOAGENT_COMPACT_TRIGGER_CHARS || 240_000);
+    const totalChars = messages.reduce((sum, m) => sum + String((m as any).content || '').length, 0);
+    if (totalChars <= trigger || messages.length < 10) return false;
+    // Keep the last few messages verbatim. The kept window must not START
+    // with an orphaned tool result (its assistant tool_call would be in
+    // the dropped part) — advance past any leading tool messages. Starting
+    // at an assistant message is safe: its tool results follow it inside
+    // the window, which always extends to the end of the list.
+    let cut = messages.length - 6;
+    while (cut < messages.length && messages[cut].role === 'tool') cut++;
+    if (cut <= 2 || cut >= messages.length) return false;
+    const dropped = messages.slice(2, cut);
+    const lines = [
+      `[Context compacted mid-run: ${dropped.length} earlier message(s) summarised to stay within the context budget. Continue the task from the task list and recent messages.]`,
+    ];
+    for (const m of dropped.slice(-24)) {
+      const excerpt = String((m as any).content || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (excerpt) lines.push(`- ${m.role}: ${excerpt}`);
+    }
+    if (brainState.latestTodos.length > 0) {
+      lines.push('', '[ACTIVE TASK LIST — preserved verbatim through compaction]');
+      for (const t of brainState.latestTodos) {
+        lines.push(`- [${t.status === 'completed' || t.status === 'done' ? 'x' : ' '}] ${t.title} (${t.status})`);
+      }
+    }
+    const summary: ChatMessage = { role: 'user', content: lines.join('\n') } as ChatMessage;
+    messages.splice(2, cut - 2, summary);
+    return true;
+  }
+
+  // ------------------------------------------------------------ Subagents
+  // Best-agent #7 (Claude Code subagents + worktree isolation patterns):
+  // a subagent runs the full agent loop in an isolated worktree (git
+  // worktree for repos, a filtered copy otherwise); only its summary and
+  // merged files return to the lead. Depth is capped at 1.
+  private spawnDepth = 0;
+
+  public async spawnSubagent(info: {
+    workspaceDir: string;
+    task: string;
+    role?: string;
+  }): Promise<{ success: boolean; summary: string; filesChanged: string[] }> {
+    if (this.spawnDepth >= 1) {
+      return { success: false, summary: 'Subagents cannot spawn further subagents (depth cap reached).', filesChanged: [] };
+    }
+    const ws = path.resolve(info.workspaceDir);
+    const id = `sub-${Date.now().toString(36)}`;
+    const subDir = path.join(ws, '.monoagent', 'worktrees', id);
+    let usedGitWorktree = false;
+    this.spawnDepth++;
+    try {
+      const before = await this.snapshotWorkspaceFiles(ws);
+      // Isolate: git worktree when possible, filtered copy otherwise.
+      try {
+        fs.mkdirSync(path.dirname(subDir), { recursive: true });
+        await this.gitExec(ws, ['worktree', 'add', '-b', `monoagent/${id}`, subDir, 'HEAD']);
+        usedGitWorktree = true;
+      } catch {
+        await this.copyWorkspaceFiltered(ws, subDir);
+      }
+      const subEvents: any[] = [];
+      const result = await this.runPrompt(
+        subDir,
+        `[SUBAGENT TASK — work ONLY inside this worktree; your changes are merged back by the lead agent]\n\n${info.task}`,
+        undefined,
+        (e) => subEvents.push(e),
+        0,
+        { isSubagent: true, specialistRole: info.role }
+      );
+      // Merge back: copy new/changed files into the real workspace.
+      const merged: string[] = [];
+      const deletedNotApplied: string[] = [];
+      const after = await this.snapshotWorkspaceFiles(subDir, ws);
+      for (const [rel, hash] of after) {
+        if (before.get(rel) !== hash) {
+          const dest = path.join(ws, rel);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(path.join(subDir, rel), dest);
+          merged.push(rel);
+        }
+      }
+      for (const rel of before.keys()) {
+        if (!after.has(rel)) deletedNotApplied.push(rel);
+      }
+      const summaryTail = String(result.output || '').slice(-1200);
+      return {
+        success: result.status === 'completed',
+        summary:
+          summaryTail +
+          (deletedNotApplied.length > 0
+            ? `\n(Note: the subagent deleted ${deletedNotApplied.join(', ')} in its worktree; deletions were NOT applied automatically.)`
+            : ''),
+        filesChanged: merged.map((rel) => path.join(ws, rel)),
+      };
+    } catch (err: any) {
+      return { success: false, summary: `Subagent failed: ${err?.message || String(err)}`, filesChanged: [] };
+    } finally {
+      this.spawnDepth--;
+      try {
+        if (usedGitWorktree) {
+          await this.gitExec(ws, ['worktree', 'remove', '--force', subDir]).catch(() => {});
+          await this.gitExec(ws, ['branch', '-D', `monoagent/${id}`]).catch(() => {});
+        }
+        fs.rmSync(subDir, { recursive: true, force: true });
+      } catch {}
+    }
+  }
+
+  private gitExec(cwd: string, args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      execFile('git', args, { cwd, timeout: 60_000, windowsHide: true }, (err, stdout) =>
+        err ? reject(err) : resolve(String(stdout))
+      );
+    });
+  }
+
+  /** rel-path → content hash for every mergeable file (ignore-aware). */
+  private async snapshotWorkspaceFiles(
+    root: string,
+    ignoreRoot?: string
+  ): Promise<Map<string, string>> {
+    const ignore = getAgentIgnore(ignoreRoot || root);
+    const out = new Map<string, string>();
+    const skipDirs = new Set(['.git', '.monoagent', 'node_modules']);
+    const walk = (dir: string) => {
+      if (out.size > 4000) return;
+      let entries: fs.Dirent[] = [];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const abs = path.join(dir, entry.name);
+        const rel = path.relative(root, abs).replace(/\\/g, '/');
+        if (entry.isDirectory()) {
+          if (!skipDirs.has(entry.name) && !ignore.isIgnored(rel, true)) walk(abs);
+        } else if (entry.isFile()) {
+          if (ignore.isIgnored(rel, false)) continue;
+          try {
+            const buf = fs.readFileSync(abs);
+            if (buf.length > 8 * 1024 * 1024) continue;
+            out.set(rel, createHash('sha1').update(buf).digest('hex'));
+          } catch {}
+        }
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  private async copyWorkspaceFiltered(from: string, to: string): Promise<void> {
+    const ignore = getAgentIgnore(from);
+    const skipDirs = new Set(['.git', '.monoagent', 'node_modules']);
+    fs.mkdirSync(to, { recursive: true });
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        const rel = path.relative(from, abs).replace(/\\/g, '/');
+        const dest = path.join(to, rel);
+        if (entry.isDirectory()) {
+          if (!skipDirs.has(entry.name) && !ignore.isIgnored(rel, true)) {
+            fs.mkdirSync(dest, { recursive: true });
+            walk(abs);
+          }
+        } else if (entry.isFile() && !ignore.isIgnored(rel, false)) {
+          fs.copyFileSync(abs, dest);
+        }
+      }
+    };
+    walk(from);
   }
 
   public async runPrompt(
@@ -414,14 +719,22 @@ export class NvidiaAgentService {
     onEvent?: (event: any) => void,
     retryCount: number = 0,
     runOptions?: AgentRunOptions
-  ): Promise<{ success: boolean; output: string }> {
+  ): Promise<AgentRunResult> {
     const keyEntries = this.settingsStore.getNvidiaApiKeys();
     if (keyEntries.length === 0) {
       const msg =
         'NVIDIA API key is not configured. Open **Settings (`Ctrl+,`) -> NVIDIA Model Command Center** and add at least one `nvapi-...` key.';
       onEvent?.({ type: 'text', content: msg });
-      return { success: false, output: msg };
+      onEvent?.({ type: 'run_finished', success: false, status: 'failed', reason: msg, remainingTodos: [] });
+      return { success: false, output: msg, status: 'failed', remainingTodos: [] };
     }
+    // Explicit plan-only runs: /plan requests, Plan Mode's read-only wrapper,
+    // and architect phases. These end as "plan_ready" — never "completed" —
+    // and must not implement anything.
+    const planOnly =
+      Boolean(runOptions?.planOnly) ||
+      /\[PLAN MODE — READ-ONLY\]|\[ARCHITECT PHASE — PLAN ONLY\]|\[PLAN ONLY REQUEST\]/.test(prompt || '');
+    const actionRequired = !planOnly && isActionCodePrompt(prompt);
     let apiKey = keyEntries[0].key;
 
     const normDir = path.normalize(projectPath || process.cwd());
@@ -433,7 +746,9 @@ export class NvidiaAgentService {
         ? model
         : runOptions?.specialistRole
           ? this.settingsStore.getModelForRole(runOptions.specialistRole)
-          : this.settingsStore.getPublicSettings().nvidiaModel;
+          : runOptions?.agentMode && roleForMode(runOptions.agentMode)
+            ? this.settingsStore.getModelForRole(roleForMode(runOptions.agentMode))
+            : this.settingsStore.getPublicSettings().nvidiaModel;
 
     let effectiveModel = requestedModel;
     if (!effectiveModel || (liveModels.length > 0 && !liveModels.some((m) => m.id === effectiveModel))) {
@@ -442,9 +757,12 @@ export class NvidiaAgentService {
       this.settingsStore.updateSettings({ nvidiaModel: effectiveModel });
     }
 
-    this.abortCurrentRun();
+    // A new top-level run supersedes any previous one; a SUB-run (#7)
+    // must never abort the lead run that spawned it.
+    if (!runOptions?.isSubagent) this.abortCurrentRun();
     const controller = new AbortController();
     this.activeAbortController = controller;
+    this.abortControllers.add(controller);
 
     let astSummary = '';
     try {
@@ -483,12 +801,32 @@ export class NvidiaAgentService {
 
     const filesWrittenByTools = new Set<string>();
     const brainState = createBrainState();
+    // Surface key rotations to the UI (#10): no silent failover.
+    this.keyRotationListener = (info) => {
+      try {
+        onEvent?.({ type: 'key_rotation', ...info });
+      } catch {}
+    };
+    // Trajectory recording (#9): every tool step + gate intervention is
+    // recorded and persisted when the run ends.
+    const trajectoryRecorder = new TrajectoryRecorder({
+      workspaceDir: normDir,
+      prompt,
+      model: effectiveModel,
+    });
+    let trajectoryStatus = 'failed';
+    brainState.trajectoryHook = (step) => trajectoryRecorder.recordTool(step);
     let fullAssistantOutput = '';
     let enableTools = true;
     let lengthRetries = 0;
     let emptyNudgeCount = 0;
     const maxTurns = 24;
     const thinkState = { inThink: false };
+    // Earned-completion tracking: the run is "completed" only if the model
+    // actually reached a verified stopping point (finishedNaturally) with no
+    // incomplete reason recorded. Anything else ends incomplete/failed.
+    let incompleteReason: string | null = null;
+    let finishedNaturally = false;
 
     onEvent?.({
       type: 'thought',
@@ -501,6 +839,20 @@ export class NvidiaAgentService {
           throw new Error('Generation aborted by user.');
         }
 
+        // Proactive compaction (#10): fold older context BEFORE the model
+        // overflows — at a user-message boundary so tool call/result pairs
+        // stay intact — with the active todo list preserved verbatim.
+        const compactedNow = this.compactMessagesIfNeeded(messages, brainState);
+        onEvent?.({
+          type: 'budget',
+          turn: turn + 1,
+          maxTurns,
+          estContextTokens: Math.round(
+            messages.reduce((sum, m) => sum + String((m as any).content || '').length, 0) / 4
+          ),
+          compacted: compactedNow,
+        });
+
         const reqBody: Record<string, any> = {
           model: effectiveModel,
           messages,
@@ -510,6 +862,18 @@ export class NvidiaAgentService {
         };
         if (enableTools) {
           reqBody.tools = UniversalToolEngine.getToolDefinitions();
+          // Subagents cannot spawn further subagents (#7 depth cap = 1).
+          if (runOptions?.isSubagent) {
+            reqBody.tools = reqBody.tools.filter(
+              (t: any) => t?.function?.name !== 'spawn_agent'
+            );
+          }
+          // Agent modes (#20): the advertised catalogue matches the mode;
+          // the runtime additionally refuses denied calls outright.
+          const modeDeny = denyToolsForMode(runOptions?.agentMode);
+          if (modeDeny.size > 0) {
+            reqBody.tools = reqBody.tools.filter((t: any) => !modeDeny.has(t?.function?.name));
+          }
           reqBody.tool_choice = 'auto';
         }
 
@@ -793,10 +1157,30 @@ export class NvidiaAgentService {
         }
 
         if (toolCalls.length === 0) {
-          const hasExtractedCode =
-            CodeArtifactWriter.extractFiles(fullAssistantOutput, normDir).length > 0;
-          const missingActionOutput =
-            isActionCodePrompt(prompt) && filesWrittenByTools.size === 0 && !hasExtractedCode;
+          // A plan stated as markdown TEXT is real plan state too: parse its
+          // checklist into the brain (previously only todowrite tool output
+          // counted, so markdown plans were invisible to the gate and a run
+          // could "finish" with its whole plan undone).
+          const todosBefore = brainState.latestTodos.length;
+          mergePlanTodosIntoBrain(brainState, turnContent);
+          if (brainState.latestTodos.length > todosBefore) {
+            onEvent?.({
+              type: 'task_plan',
+              steps: brainState.latestTodos.map((t) => ({
+                id: t.id,
+                title: t.title,
+                specialist: t.specialist,
+                status: t.status,
+              })),
+            });
+          }
+
+          // Explicit plan-only run: the plan IS the deliverable. End honestly
+          // as plan_ready (not completed, nothing implemented).
+          if (planOnly) {
+            finishedNaturally = true;
+            break;
+          }
 
           if (finishReason === 'length' && lengthRetries < 2) {
             lengthRetries++;
@@ -808,31 +1192,9 @@ export class NvidiaAgentService {
             continue;
           }
 
-          if ((!turnContent.trim() || missingActionOutput) && emptyNudgeCount < 2) {
-            emptyNudgeCount++;
-            if (turnContent.trim()) {
-              messages.push({ role: 'assistant', content: turnContent });
-            }
-            if (emptyNudgeCount === 2 && enableTools) {
-              // Some NIM models stall or emit empty responses when tools=auto is supplied; switch to fenced code block synthesis
-              enableTools = false;
-              onEvent?.({
-                type: 'thought_delta',
-                delta: `\nRetrying ${effectiveModel} in direct fenced code-block mode...\n`,
-              });
-              messages.push({
-                role: 'user',
-                content: `Write the complete, runnable code files now using explicit fenced markdown blocks with file paths (for example:\n\`\`\`html index.html\n...\n\`\`\`\n\`\`\`css css/styles.css\n...\n\`\`\`\n). Do NOT emit empty output or placeholders. Request: ${prompt}`,
-              });
-            } else {
-              messages.push({
-                role: 'user',
-                content: `You have not written any files in "${normDir}" yet. Immediately call write_file to create the complete working files for: ${prompt}`,
-              });
-            }
-            continue;
-          }
-
+          // Completion gate FIRST: unfinished todos, unresolved failures and
+          // unverified edits always send the agent back to work while turns
+          // remain — there is no nudge cap that waves incomplete work through.
           const gate = await evaluateBrainCompletionGate({
             workspaceDir: normDir,
             brainState,
@@ -842,14 +1204,60 @@ export class NvidiaAgentService {
             onEvent,
           });
           if (gate.shouldContinue && gate.correctionPrompt) {
+            trajectoryRecorder.recordGate(gate.correctionPrompt);
             if (turnContent.trim()) {
               messages.push({ role: 'assistant', content: turnContent });
             }
             messages.push({ role: 'user', content: gate.correctionPrompt });
             continue;
           }
+          if (gate.incomplete) {
+            trajectoryRecorder.recordGate(`Run ended incomplete: ${gate.reason || ''}`);
+            incompleteReason = gate.reason || 'The task was not completed.';
+            break;
+          }
 
-          // Final verified response without tool calls
+          // Gate passed (nothing pending, verification OK). The only remaining
+          // false-done trap: an implementation request answered with prose
+          // only — no files, no extractable code. Nudge a bounded number of
+          // times, then end INCOMPLETE instead of pretending success.
+          const hasExtractedCode =
+            CodeArtifactWriter.extractFiles(fullAssistantOutput, normDir).length > 0;
+          const missingActionOutput =
+            actionRequired && filesWrittenByTools.size === 0 && !hasExtractedCode;
+          if (!turnContent.trim() || missingActionOutput) {
+            if (emptyNudgeCount < 2) {
+              emptyNudgeCount++;
+              if (turnContent.trim()) {
+                messages.push({ role: 'assistant', content: turnContent });
+              }
+              if (emptyNudgeCount === 2 && enableTools) {
+                // Some NIM models stall or emit empty responses when tools=auto is supplied; switch to fenced code block mode
+                enableTools = false;
+                onEvent?.({
+                  type: 'thought_delta',
+                  delta: `\nRetrying ${effectiveModel} in direct fenced code-block mode...\n`,
+                });
+                messages.push({
+                  role: 'user',
+                  content: `Write the complete, runnable code files now using explicit fenced markdown blocks with file paths (for example:\n\`\`\`html index.html\n...\n\`\`\`\n\`\`\`css css/styles.css\n...\n\`\`\`\n). Do NOT emit empty output or placeholders. Request: ${prompt}`,
+                });
+              } else {
+                messages.push({
+                  role: 'user',
+                  content: `You have not written any files in "${normDir}" yet. Immediately call write_file to create the complete working files for: ${prompt}`,
+                });
+              }
+              continue;
+            }
+            incompleteReason = actionRequired
+              ? 'The model stopped without creating any files for this implementation request.'
+              : 'The model stopped responding before the task was completed.';
+            break;
+          }
+
+          // Earned finish: gate passed, output present, nothing outstanding.
+          finishedNaturally = true;
           break;
         }
 
@@ -908,6 +1316,8 @@ export class NvidiaAgentService {
           filesWrittenByTools,
           onEvent,
           brainState,
+          denyTools: denyToolsForMode(runOptions?.agentMode),
+          denyReason: runOptions?.agentMode ? `${runOptions.agentMode} mode` : undefined,
         });
 
         for (const outcome of outcomes) {
@@ -927,17 +1337,32 @@ export class NvidiaAgentService {
         }
       }
 
-      // Safety-net extraction ONLY if no files were written via native tool calls
+      // Fenced-code extraction ONLY: files the model actually emitted as
+      // fenced blocks may be salvaged to disk. The old safety net also called
+      // syncFilesToDisk(), which FABRICATED a generic template project when
+      // the model had done nothing — the direct mechanism of the "false done"
+      // bug (plan shown, template files appeared, task reported complete).
+      // Template synthesis never counts as implementation and never runs in
+      // an agent run. Plan-only runs extract nothing at all.
       let fallbackWrittenCount = 0;
-      if (filesWrittenByTools.size === 0 && fullAssistantOutput.trim()) {
-        const extracted = CodeArtifactWriter.syncFilesToDisk(fullAssistantOutput, normDir, prompt);
-        fallbackWrittenCount = extracted.length;
+      if (!planOnly && filesWrittenByTools.size === 0 && fullAssistantOutput.trim()) {
+        const extracted = CodeArtifactWriter.extractFiles(fullAssistantOutput, normDir);
         for (const f of extracted) {
+          try {
+            const dir = path.dirname(f.absolutePath);
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(f.absolutePath, f.content, 'utf-8');
+          } catch {
+            continue;
+          }
+          filesWrittenByTools.add(f.absolutePath);
+          fallbackWrittenCount++;
           const notice = `\n> ✅ *Created:* \`${f.relativePath}\` (${f.bytes} bytes)\n`;
           fullAssistantOutput += notice;
           onEvent?.({ type: 'text', content: notice });
         }
-        if (extracted.length > 0) {
+        if (fallbackWrittenCount > 0) {
+          brainState.verifiedAfterLastEdit = false;
           onEvent?.({
             type: 'files_changed',
             directory: normDir,
@@ -947,6 +1372,19 @@ export class NvidiaAgentService {
               action: 'created',
             })),
           });
+          // Salvaged files must still pass verification before they can
+          // support a "completed" verdict.
+          const salvageGate = await evaluateBrainCompletionGate({
+            workspaceDir: normDir,
+            brainState,
+            filesWrittenByTools,
+            turn: maxTurns - 1,
+            maxTurns,
+            onEvent,
+          });
+          if (salvageGate.incomplete && !incompleteReason) {
+            incompleteReason = salvageGate.reason || 'Verification failed on the produced files.';
+          }
         }
       } else if (filesWrittenByTools.size > 0 && fullAssistantOutput.trim()) {
         // Write any extra fenced blocks NOT already written by tool calls without synthesizing fallback templates
@@ -983,15 +1421,27 @@ export class NvidiaAgentService {
             type: 'thought_delta',
             delta: `\n${effectiveModel} returned empty output with zero files created. Retrying automatically with ${strongerFallback}...\n`,
           });
-          return this.runPrompt(projectPath, prompt, strongerFallback, onEvent, retryCount + 1);
+          return this.runPrompt(projectPath, prompt, strongerFallback, onEvent, retryCount + 1, runOptions);
         }
       }
 
       if (nothingProduced) {
         const emptyErr = `\n\n**NVIDIA Agent Error:** \`${effectiveModel}\` returned an empty response without writing any files. Try switching the role model in Settings -> NVIDIA Model Command Center.`;
         onEvent?.({ type: 'text', content: emptyErr });
+        onEvent?.({
+          type: 'run_finished',
+          success: false,
+          status: 'failed',
+          reason: emptyErr.trim(),
+          remainingTodos: remainingBrainTodos(brainState).map((t) => t.title),
+        });
         onEvent?.({ type: 'thought_ended' });
-        return { success: false, output: emptyErr };
+        return {
+          success: false,
+          output: emptyErr,
+          status: 'failed',
+          remainingTodos: remainingBrainTodos(brainState).map((t) => t.title),
+        };
       }
 
       if (filesWrittenByTools.size > 0 && !fullAssistantOutput.trim()) {
@@ -1004,24 +1454,115 @@ export class NvidiaAgentService {
         onEvent?.({ type: 'text', content: createdSummary });
       }
 
+      // ---- Earned-completion verdict -------------------------------------
+      // The loop may only report "completed" when it reached a verified
+      // stopping point with nothing outstanding. Loop exhaustion, pending
+      // plan steps, missing implementation, or unverified edits all end as
+      // INCOMPLETE with the remaining steps attached for resume.
+      const remainingTodos = remainingBrainTodos(brainState);
+      const remainingTitles = remainingTodos.map((t) => t.title);
+      if (!planOnly) {
+        if (!finishedNaturally && !incompleteReason) {
+          incompleteReason = `The turn budget (${maxTurns} turns) ran out before the task was completed.`;
+        }
+        if (remainingTodos.length > 0 && !incompleteReason) {
+          incompleteReason = `${remainingTodos.length} plan step(s) were never completed.`;
+        }
+        if (actionRequired && filesWrittenByTools.size === 0 && !incompleteReason) {
+          incompleteReason =
+            'No files were created or modified for this implementation request.';
+        }
+        if (
+          filesWrittenByTools.size > 0 &&
+          !brainState.verifiedAfterLastEdit &&
+          !incompleteReason
+        ) {
+          incompleteReason = 'Files were changed but final verification did not pass.';
+        }
+      }
+
+      const status: AgentRunStatus = planOnly
+        ? 'plan_ready'
+        : incompleteReason
+          ? 'incomplete'
+          : 'completed';
+      const success = status === 'completed' || status === 'plan_ready';
+
+      if (status === 'incomplete') {
+        const banner =
+          `\n\n⚠️ **Run incomplete — this task is NOT finished.** ${incompleteReason}` +
+          (remainingTitles.length > 0
+            ? `\n\n**Remaining steps:**\n${remainingTitles.map((t) => `- ${t}`).join('\n')}`
+            : '') +
+          `\n\nAsk me to **continue** and I will resume from the remaining steps.`;
+        fullAssistantOutput += banner;
+        onEvent?.({ type: 'text', content: banner });
+      }
+
+      onEvent?.({
+        type: 'run_finished',
+        success,
+        status,
+        reason: incompleteReason || undefined,
+        remainingTodos: remainingTitles,
+      });
       onEvent?.({ type: 'thought_ended' });
+      trajectoryStatus = status;
       return {
-        success: true,
+        success,
         output: fullAssistantOutput,
+        status,
+        remainingTodos: remainingTitles,
       };
     } catch (err: any) {
+      const remainingTitles = (() => {
+        try {
+          return remainingBrainTodos(brainState).map((t) => t.title);
+        } catch {
+          return [] as string[];
+        }
+      })();
       if (err?.name === 'AbortError' || controller.signal.aborted) {
+        onEvent?.({
+          type: 'run_finished',
+          success: false,
+          status: 'failed',
+          reason: 'Generation stopped by user.',
+          remainingTodos: remainingTitles,
+        });
         onEvent?.({ type: 'thought_ended' });
-        return { success: false, output: fullAssistantOutput || 'Generation stopped by user.' };
+        return {
+          success: false,
+          output: fullAssistantOutput || 'Generation stopped by user.',
+          status: 'failed',
+          remainingTodos: remainingTitles,
+        };
       }
       const errMsg = `\n\n**NVIDIA Agent Error:** ${err?.message || err}`;
       onEvent?.({ type: 'text', content: errMsg });
+      onEvent?.({
+        type: 'run_finished',
+        success: false,
+        status: 'failed',
+        reason: err?.message || String(err),
+        remainingTodos: remainingTitles,
+      });
       onEvent?.({ type: 'thought_ended' });
-      return { success: false, output: err?.message || String(err) };
+      return {
+        success: false,
+        output: err?.message || String(err),
+        status: 'failed',
+        remainingTodos: remainingTitles,
+      };
     } finally {
+      this.abortControllers.delete(controller);
       if (this.activeAbortController === controller) {
         this.activeAbortController = null;
       }
+      // Persist the run's trajectory (#9) — best-effort, never fatal.
+      try {
+        persistTrajectory(trajectoryRecorder, trajectoryStatus);
+      } catch {}
     }
   }
 }

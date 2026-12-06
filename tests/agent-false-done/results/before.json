@@ -1,0 +1,163 @@
+[
+  {
+    "id": "S1-todowrite-then-stop-then-work",
+    "chatRequests": 6,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.\n> ✅ *Created:* `index.html` (14621 bytes)\n\n> ✅ *Created:* `css/styles.css` (16628 bytes)\n\n> ✅ *Created:* `js/main.js` (4218 bytes)\n",
+    "filesOnDisk": [
+      "css/styles.css",
+      "index.html",
+      "js/main.js"
+    ],
+    "fileContents": {
+      "css/styles.css": "/* =========================================================================\n   MONOAGENT FLAGSHIP DESIGN SYSTEM — DESIGNER PORTFOLIO\n   Token-Driven Architecture | Dark & Light Themes | Fluid Typography\n   ========================================================================= */\n\n:root {\n  /* Da",
+      "index.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>MONOAGENT App</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstati",
+      "js/main.js": "/**\n * MONOAGENT INTERACTIVE RUNTIME\n * Zero-dependency, modern ES6+ behavioral controller.\n */\n\ndocument.addEventListener('DOMContentLoaded', () => {\n  initThemeToggle();\n  initMobileMenu();\n  initScrollSpyAndCounters();\n  initCategoryFilters();\n  initContactForm();\n});\n\n/* 1. Dark / Light Theme Co"
+    },
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 1
+  },
+  {
+    "id": "S2-markdown-plan-then-work",
+    "chatRequests": 3,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "ation Tasks\n- [ ] Create index.html with hero section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.The plan is ready and everything is complete. Task finished.The plan is ready and everything is complete. Task finished.\n> ✅ *Created:* `index.html` (14621 bytes)\n\n> ✅ *Created:* `css/styles.css` (16628 bytes)\n\n> ✅ *Created:* `js/main.js` (4218 bytes)\n",
+    "filesOnDisk": [
+      "css/styles.css",
+      "index.html",
+      "js/main.js"
+    ],
+    "fileContents": {
+      "css/styles.css": "/* =========================================================================\n   MONOAGENT FLAGSHIP DESIGN SYSTEM — DESIGNER PORTFOLIO\n   Token-Driven Architecture | Dark & Light Themes | Fluid Typography\n   ========================================================================= */\n\n:root {\n  /* Da",
+      "index.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>MONOAGENT App</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstati",
+      "js/main.js": "/**\n * MONOAGENT INTERACTIVE RUNTIME\n * Zero-dependency, modern ES6+ behavioral controller.\n */\n\ndocument.addEventListener('DOMContentLoaded', () => {\n  initThemeToggle();\n  initMobileMenu();\n  initScrollSpyAndCounters();\n  initCategoryFilters();\n  initContactForm();\n});\n\n/* 1. Dark / Light Theme Co"
+    },
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S2b-markdown-plan-forever-never-works",
+    "chatRequests": 3,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "on Plan\n- Open the page and check the hero.# Implementation Plan: Coffee shop landing page\n\n## 3. Step-by-Step Implementation Tasks\n- [ ] Create index.html with hero section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.\n> ✅ *Created:* `index.html` (14621 bytes)\n\n> ✅ *Created:* `css/styles.css` (16628 bytes)\n\n> ✅ *Created:* `js/main.js` (4218 bytes)\n",
+    "filesOnDisk": [
+      "css/styles.css",
+      "index.html",
+      "js/main.js"
+    ],
+    "fileContents": {
+      "css/styles.css": "/* =========================================================================\n   MONOAGENT FLAGSHIP DESIGN SYSTEM — DESIGNER PORTFOLIO\n   Token-Driven Architecture | Dark & Light Themes | Fluid Typography\n   ========================================================================= */\n\n:root {\n  /* Da",
+      "index.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>MONOAGENT App</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstati",
+      "js/main.js": "/**\n * MONOAGENT INTERACTIVE RUNTIME\n * Zero-dependency, modern ES6+ behavioral controller.\n */\n\ndocument.addEventListener('DOMContentLoaded', () => {\n  initThemeToggle();\n  initMobileMenu();\n  initScrollSpyAndCounters();\n  initCategoryFilters();\n  initContactForm();\n});\n\n/* 1. Dark / Light Theme Co"
+    },
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S3-plan-only-flow",
+    "chatRequests": 3,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "on Plan\n- Open the page and check the hero.# Implementation Plan: Coffee shop landing page\n\n## 3. Step-by-Step Implementation Tasks\n- [ ] Create index.html with hero section\n- [ ] Create styles.css\n- [ ] Verify the page renders\n\n## 4. Verification Plan\n- Open the page and check the hero.\n> ✅ *Created:* `index.html` (14621 bytes)\n\n> ✅ *Created:* `css/styles.css` (16628 bytes)\n\n> ✅ *Created:* `js/main.js` (4218 bytes)\n",
+    "filesOnDisk": [
+      "css/styles.css",
+      "index.html",
+      "js/main.js"
+    ],
+    "fileContents": {
+      "css/styles.css": "/* =========================================================================\n   MONOAGENT FLAGSHIP DESIGN SYSTEM — DESIGNER PORTFOLIO\n   Token-Driven Architecture | Dark & Light Themes | Fluid Typography\n   ========================================================================= */\n\n:root {\n  /* Da",
+      "index.html": "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>MONOAGENT App</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstati",
+      "js/main.js": "/**\n * MONOAGENT INTERACTIVE RUNTIME\n * Zero-dependency, modern ES6+ behavioral controller.\n */\n\ndocument.addEventListener('DOMContentLoaded', () => {\n  initThemeToggle();\n  initMobileMenu();\n  initScrollSpyAndCounters();\n  initCategoryFilters();\n  initContactForm();\n});\n\n/* 1. Dark / Light Theme Co"
+    },
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S4-http-500-error",
+    "chatRequests": 1,
+    "resultSuccess": false,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "NVIDIA NIM HTTP 500: {\"error\":{\"message\":\"mock upstream exploded\"}}",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S4b-stream-abort-mid-task",
+    "chatRequests": 2,
+    "resultSuccess": false,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "terminated",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 1
+  },
+  {
+    "id": "S5-verify-fails-then-model-fixes",
+    "chatRequests": 3,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "Done.Done.",
+    "filesOnDisk": [
+      "app.js"
+    ],
+    "fileContents": {
+      "app.js": "function broken( { return 1;\n"
+    },
+    "verifyEvents": [
+      false
+    ],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S5b-verify-fails-never-fixed",
+    "chatRequests": 3,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "Done.Done.",
+    "filesOnDisk": [
+      "app.js"
+    ],
+    "fileContents": {
+      "app.js": "function broken( { return 1;\n"
+    },
+    "verifyEvents": [
+      false
+    ],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  },
+  {
+    "id": "S6-qa-question-no-work-needed",
+    "chatRequests": 1,
+    "resultSuccess": true,
+    "resultStatus": null,
+    "remainingTodos": null,
+    "outputTail": "It is a small demo project used for testing the agent.",
+    "filesOnDisk": [],
+    "fileContents": {},
+    "verifyEvents": [],
+    "runFinishedEvent": [],
+    "taskPlanEvents": 0
+  }
+]

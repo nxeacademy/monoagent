@@ -1,0 +1,9 @@
+{
+  "id": "write-readme",
+  "title": "Write a README with required sections",
+  "files": {
+    "index.js": "export const greet = (n) => `hello ${n}`;\n"
+  },
+  "prompt": "This project (a tiny greeting library exporting greet from index.js) has no README. Create README.md with these sections: \"# greetlib\" title, \"## Install\", \"## Usage\" (with a code example importing greet), and \"## License\". Verify the file contains all sections.",
+  "verify": "test -f README.md && grep -q \"^# greetlib\" README.md && grep -q \"^## Install\" README.md && grep -q \"^## Usage\" README.md && grep -q \"^## License\" README.md"
+}

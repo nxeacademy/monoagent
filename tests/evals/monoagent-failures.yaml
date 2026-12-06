@@ -1,0 +1,56 @@
+# MonoAgent known failure patterns — seeded from the 2026-12-06 false-done
+# audit (AUDIT_AGENT_FALSE_DONE.md). Each pattern is a regression the eval
+# harness (tests/evals/run-evals.mjs) must keep at zero. Layer 3 fixtures
+# and trajectory exports (Command Center -> Run Trajectories -> Export as
+# eval case) grow this corpus over time.
+patterns:
+  - id: false-done-plan-only-stop
+    title: Agent produces a plan/preview, then stops and reports success without implementing
+    class: false-done
+    guard: Completion gate parses markdown plans into todos and auto-continues plan -> execution; typed AgentRunResult.
+    suites: [run-all S1, run-all S2, run-all S2b]
+  - id: fabricated-template-files
+    title: A template synthesizer fabricates a generic project and reports it as the model's work
+    class: fabrication
+    guard: Template synthesis removed from the agent path; scenario assertions check exact planned paths and forbid template files.
+    suites: [run-all S1, run-all S2b]
+  - id: gate-give-up-caps
+    title: Completion gate silently gives up after N nudges or near the turn limit
+    class: false-done
+    guard: Gate has no give-up caps and no turn-limit bypass; unfinished work ends INCOMPLETE with remaining steps listed.
+    suites: [run-all S2b, run-extra]
+  - id: success-on-empty-output
+    title: runPrompt returns success for any non-empty output with zero files written
+    class: false-done
+    guard: Earned-completion tracking; renderer checks the typed status before playing success feedback.
+    suites: [run-all, check-scenarios]
+  - id: workspace-path-escape
+    title: Agent file tools escape the workspace via ../, absolute paths, or symlinks
+    class: security
+    guard: path-jail.ts canonicalises root + candidate (realpath of deepest existing ancestor) and enforces containment for every file tool and model-influenced writer.
+    suites: [run-extra F.1]
+  - id: double-approval-modal-hang
+    title: One bash call consults the approval gate twice; a denial leaves an invisible modal and the run hangs forever
+    class: hang
+    guard: Per-batch gate memoisation in the runtime + renderer approval queue; run-extra F.6 counts gate consultations (exactly 1).
+    suites: [run-extra F.6]
+  - id: cdn-monaco-offline-blank
+    title: Monaco loads from a CDN at runtime, so the editor/diff views are blank offline
+    class: reliability
+    guard: monaco-editor is a bundled dependency wired through the local loader with local workers.
+    suites: [ui-smoke2]
+  - id: subagent-aborts-lead
+    title: Starting a subagent run aborts the lead run (shared single abort controller)
+    class: correctness
+    guard: Abort controllers are tracked as a set; sub-runs skip the entry abort; a user Stop aborts all.
+    suites: [run-best B7]
+  - id: silent-key-failover
+    title: NVIDIA key rotation happens silently; the user cannot tell why behaviour changed
+    class: observability
+    guard: key_rotation stream events with reasons; telemetry strip indicator in the chat UI.
+    suites: [run-best B10]
+  - id: compaction-loses-todos
+    title: Context compaction summarises away the active task list and the run loses its thread
+    class: correctness
+    guard: The todo list is serialised verbatim into every compaction summary (plan-service + mid-run compaction).
+    suites: [run-best B10]

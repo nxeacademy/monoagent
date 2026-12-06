@@ -1,0 +1,10 @@
+{
+  "id": "fix-css-centering",
+  "title": "Fix a CSS centering bug",
+  "files": {
+    "page.html": "<!doctype html><html><head><link rel=\"stylesheet\" href=\"page.css\"></head><body><div class=\"box\">Hi</div></body></html>\n",
+    "page.css": ".box {\n  width: 200px;\n  margin-left: 10px;\n  text-align: left;\n}\n"
+  },
+  "prompt": "The .box in page.css should be horizontally centered in the page with its text centered. Fix page.css (margin auto + centered text). Do not change page.html.",
+  "verify": "grep -Eq \"margin:\\s*0\\s+auto|margin-inline:\\s*auto|margin:\\s*auto\" page.css && grep -q \"text-align: center\" page.css"
+}

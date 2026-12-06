@@ -21,6 +21,36 @@ import { SPECIALIST_REGISTRY } from '@shared/specialists';
 import { useWorkspaceStore } from './workspaceStore';
 import { sound } from '../utils/audioFeedback';
 
+/** Crash-safe resume (#13): while a run is in flight, a record lives in
+ *  localStorage. A clean finish removes/settles it; if the app dies
+ *  mid-run the record still says "running" at next launch and the UI
+ *  offers Resume instead of silently losing the task. */
+const INFLIGHT_KEY = 'monoagent.inflight-run';
+export interface InflightRunRecord {
+  prompt: string;
+  projectPath: string;
+  sessionId: string;
+  startedAt: number;
+  status: 'running' | 'ended';
+  remainingTodos?: string[];
+}
+function readInflightRecord(): InflightRunRecord | null {
+  try {
+    const raw = localStorage.getItem(INFLIGHT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.prompt === 'string' ? (parsed as InflightRunRecord) : null;
+  } catch {
+    return null;
+  }
+}
+function writeInflightRecord(record: InflightRunRecord | null): void {
+  try {
+    if (record) localStorage.setItem(INFLIGHT_KEY, JSON.stringify(record));
+    else localStorage.removeItem(INFLIGHT_KEY);
+  } catch {}
+}
+
 function collectWorkspaceFileMap(nodes: any[], map = new Map<string, string>()): Map<string, string> {
   for (const node of nodes || []) {
     if (!node.isDirectory && node.path && node.name) {
@@ -55,6 +85,10 @@ interface AgentState {
   activeProjectPath: string;
   provider: AgentProvider;
   activeSpecialist: SpecialistRole;
+  /** Agent mode (#20): orchestrator = all tools, architect = read-only,
+   *  debug = read + shell without file mutation. */
+  agentMode: 'orchestrator' | 'architect' | 'debug';
+  setAgentMode: (mode: 'orchestrator' | 'architect' | 'debug') => void;
   activeSkill: SkillId | null;
   nvidiaModel: string;
   roleModels: RoleModelMap;
@@ -75,12 +109,25 @@ interface AgentState {
   contextFiles: ContextFileAttachment[];
   queuedPrompts: QueuedPrompt[];
   pendingApproval: ApprovalRequest | null;
+  approvalQueue: ApprovalRequest[];
   tokensUsed: number;
   promptTokens: number;
   completionTokens: number;
+  /** Live run budget (#10): turn x/max, estimated context tokens, whether
+   *  mid-run compaction has fired. */
+  runBudget: { turn: number; maxTurns: number; estContextTokens: number; compacted: boolean } | null;
+  /** Last NVIDIA key rotation (#10) — shown in the telemetry strip. */
+  lastKeyRotation: { at: number; reason: string } | null;
 
   addTokens: (prompt: number, completion: number) => void;
   resetTokens: () => void;
+  setRunBudget: (budget: { turn: number; maxTurns: number; estContextTokens: number; compacted: boolean } | null) => void;
+  noteKeyRotation: (reason: string) => void;
+  /** Crash-safe resume (#13): a run that was in flight when the app died. */
+  interruptedRun: InflightRunRecord | null;
+  checkInterruptedRun: () => void;
+  dismissInterruptedRun: () => void;
+  resumeInterruptedRun: () => Promise<void>;
   setActiveSpecialist: (role: SpecialistRole) => void;
   setActiveSkill: (skill: SkillId | null) => void;
   setNvidiaModel: (model: string) => void;
@@ -128,6 +175,11 @@ interface AgentState {
   deleteSession: (sessionId: string) => Promise<void>;
   forkFromMessage: (messageId: string) => void;
   persistCurrentSession: (projectPath?: string) => Promise<void>;
+  /** Combined rewind (#5): drop the turn that owns this checkpoint (and
+   *  everything after it) from the conversation. Code rollback is done by
+   *  the caller via git.rollbackCheckpoint. Returns true when a turn was
+   *  actually rewound. */
+  rewindToCheckpoint: (checkpointHash: string) => boolean;
 
   sendPrompt: (
     projectPath: string,
@@ -242,6 +294,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   activeProjectPath: '',
   provider: 'nvidia',
   activeSpecialist: 'orchestrator',
+  agentMode: 'orchestrator' as const,
+  setAgentMode: (agentMode) => set({ agentMode }),
   activeSkill: null,
   nvidiaModel: DEFAULT_NVIDIA_MODEL,
   roleModels: { ...DEFAULT_ROLE_MODELS },
@@ -262,6 +316,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   contextFiles: [],
   queuedPrompts: [],
   pendingApproval: null,
+  approvalQueue: [],
   tokensUsed: 0,
   promptTokens: 0,
   completionTokens: 0,
@@ -273,6 +328,43 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       completionTokens: state.completionTokens + completion,
     })),
   resetTokens: () => set({ tokensUsed: 0, promptTokens: 0, completionTokens: 0 }),
+  runBudget: null,
+  lastKeyRotation: null,
+  setRunBudget: (runBudget) =>
+    set((state) => ({
+      runBudget: runBudget
+        ? { ...runBudget, compacted: Boolean(state.runBudget?.compacted || runBudget.compacted) }
+        : null,
+    })),
+  noteKeyRotation: (reason) => set({ lastKeyRotation: { at: Date.now(), reason } }),
+
+  interruptedRun: null,
+  checkInterruptedRun: () => {
+    const record = readInflightRecord();
+    // Only a record still marked "running" means the previous process
+    // died mid-run; "ended" records were settled by the run itself.
+    set({ interruptedRun: record && record.status === 'running' ? record : null });
+  },
+  dismissInterruptedRun: () => {
+    writeInflightRecord(null);
+    set({ interruptedRun: null });
+  },
+  resumeInterruptedRun: async () => {
+    const record = get().interruptedRun;
+    if (!record) return;
+    writeInflightRecord(null);
+    set({ interruptedRun: null });
+    const remaining = get().currentTaskSteps.filter((s) => s.status === 'pending' || s.status === 'active');
+    const remainingTitles = remaining.map((s) => s.title);
+    await get().sendPrompt(
+      record.projectPath,
+      `Continue the interrupted task: "${record.prompt}". The app was closed before it finished.${
+        remainingTitles.length > 0
+          ? ` Remaining steps from the task list: ${remainingTitles.join('; ')}. Pick up from the first unfinished step; verify the current state of the files before editing.`
+          : ' Inspect the current state of the files first, then finish whatever remains.'
+      }`
+    );
+  },
 
   setActiveSpecialist: (role) => set({ activeSpecialist: role }),
   setActiveSkill: (skill) => set({ activeSkill: skill }),
@@ -517,7 +609,16 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       queuedPrompts: state.queuedPrompts.filter((q) => q.id !== id),
     })),
 
-  setPendingApproval: (req) => set({ pendingApproval: req }),
+  // Approvals are shown one at a time, in arrival order. A second request
+  // must NEVER overwrite an unanswered one — the overwritten request would
+  // hang the agent run until the main-process safety timeout.
+  setPendingApproval: (req) =>
+    set((state) => {
+      if (!req) return { pendingApproval: null, approvalQueue: [] };
+      if (!state.pendingApproval) return { pendingApproval: req };
+      if (state.pendingApproval.id === req.id) return {};
+      return { approvalQueue: [...state.approvalQueue, req] };
+    }),
 
   addToolCall: (tool) => {
     flushTextBuffers();
@@ -571,6 +672,29 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       }
       return { activeTurnTouchedFiles: Array.from(merged.values()) };
     });
+  },
+
+  rewindToCheckpoint: (checkpointHash) => {
+    const state = get();
+    const idx = state.messages.findIndex((m) => (m as any).checkpointHash === checkpointHash);
+    if (idx < 0) return false;
+    // The checkpoint was taken BEFORE this turn: rewind removes the turn's
+    // user prompt, its assistant reply, and everything that followed.
+    let cut = idx;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (state.messages[i].role === 'user') {
+        cut = i;
+        break;
+      }
+    }
+    set({
+      messages: state.messages.slice(0, cut),
+      currentToolCalls: [],
+      currentTaskSteps: [],
+      activeTurnTouchedFiles: [],
+    });
+    get().persistCurrentSession().catch(() => {});
+    return true;
   },
 
   addMessage: (msg) => {
@@ -763,14 +887,73 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       set({ contextFiles: [] });
     }
 
-    const isPlan = text.startsWith('/plan') || text.toLowerCase().startsWith('plan ');
+    // Plan-only ONLY when explicitly requested via the /plan command (or the
+    // Plan Mode toggle in the main process). Plain text starting with "plan "
+    // (e.g. "plan and build my site") is a normal implementation request and
+    // must run end-to-end — previously it silently produced only a plan and
+    // then presented the run as complete.
+    const isPlan = text.startsWith('/plan');
     let skillId = get().activeSkill;
     let enrichedPrompt = text;
 
+    // /remember (#14): capture a correction/fact WITHOUT an agent run —
+    // it lands in the project MONOAGENT.md (where the constitution gate
+    // enforces it) and in the Memory Vault.
+    if (/^\/remember\b/i.test(text)) {
+      const note = text.replace(/^\/remember\s*/i, '').trim();
+      const now = Date.now();
+      get().addMessage({
+        id: `msg_${now}`,
+        sessionId: get().sessionId,
+        role: 'user',
+        content: text,
+        timestamp: now,
+      });
+      const savedTo: string[] = [];
+      if (note && projectPath) {
+        try {
+          const mdPath = `${projectPath.replace(/\\/g, '/')}/MONOAGENT.md`;
+          let existing = '';
+          try {
+            existing = String((await window.monoagent.fs.readFile(mdPath)) || '');
+          } catch {}
+          const entry = `- ${note}`;
+          const updated = /##\s*Learnings/i.test(existing)
+            ? existing.replace(/(##\s*Learnings[^\n]*\n)/i, `$1${entry}\n`)
+            : `${existing.trimEnd()}${existing.trim() ? '\n\n' : ''}## Learnings\n\n${entry}\n`;
+          await window.monoagent.fs.writeFile(mdPath, updated);
+          savedTo.push('MONOAGENT.md');
+        } catch {}
+        try {
+          await window.monoagent.memory.saveMemory({
+            id: `mem_${now}`,
+            projectId: projectPath,
+            category: 'convention',
+            title: note.slice(0, 60),
+            content: note,
+            pinned: true,
+            createdAt: now,
+          });
+          savedTo.push('Memory Vault');
+        } catch {}
+      }
+      get().addMessage({
+        id: `msg_${now + 1}`,
+        sessionId: get().sessionId,
+        role: 'system',
+        content: note
+          ? `🧠 **Remembered:** "${note}" — saved to ${savedTo.length > 0 ? savedTo.join(' + ') : 'nowhere (no project open or write failed)'}. Future runs in this project will follow it.`
+          : 'Usage: `/remember <the rule or fact to remember>`',
+        timestamp: now + 1,
+      });
+      return;
+    }
+
     if (isPlan) {
       skillId = 'architect-scaffold';
-      const planTopic = text.replace(/^\/plan\s*/i, '').replace(/^plan\s+/i, '').trim();
-      enrichedPrompt = `Create a structured, actionable Implementation Plan in clean Markdown for: "${planTopic}".
+      const planTopic = text.replace(/^\/plan\s*/i, '').trim();
+      enrichedPrompt = `[PLAN ONLY REQUEST]
+Create a structured, actionable Implementation Plan in clean Markdown for: "${planTopic}".
 
 Format:
 # Implementation Plan: ${planTopic}
@@ -895,6 +1078,7 @@ Format:
     set((state) => ({
       messages: [...state.messages, userMsg, assistantMsg],
       activeProjectPath: projectPath || state.activeProjectPath,
+      runBudget: null,
       isRunning: true,
       isAborted: false,
       thoughtStartedAt: startedAt,
@@ -904,6 +1088,12 @@ Format:
       currentTaskSteps: [],
     }));
     sound.playClick();
+
+    // Real run outcome, filled from the main-process result below. The UI
+    // must never present a run as complete without this — previously the
+    // result was discarded and success was assumed for every run.
+    let runStatus: 'completed' | 'incomplete' | 'failed' | 'plan_ready' = 'failed';
+    let runRemaining: string[] = [];
 
     try {
       const specialistDef = SPECIALIST_REGISTRY[get().activeSpecialist];
@@ -998,16 +1188,43 @@ ${enrichedPrompt}`;
       const estPromptTokens = Math.max(1, Math.ceil(promptWithImages.length / 3.8));
       get().addTokens(estPromptTokens, 0);
 
-      await window.monoagent.agent.runPrompt(
+      // Crash-safe resume (#13): mark the run in flight before it starts.
+      writeInflightRecord({
+        prompt: text,
+        projectPath,
+        sessionId: get().sessionId,
+        startedAt: Date.now(),
+        status: 'running',
+      });
+
+      const runResult: any = await window.monoagent.agent.runPrompt(
         projectPath,
         promptWithImages,
         activeModel,
         images,
         conversationHistory,
-        get().activeSpecialist
+        get().activeSpecialist,
+        get().agentMode
       );
-      sound.playSuccess();
+      runRemaining = Array.isArray(runResult?.remainingTodos) ? runResult.remainingTodos : [];
+      if (
+        runResult?.status === 'completed' ||
+        runResult?.status === 'incomplete' ||
+        runResult?.status === 'failed' ||
+        runResult?.status === 'plan_ready'
+      ) {
+        runStatus = runResult.status;
+      } else {
+        runStatus =
+          runResult?.success === false ? 'failed' : isPlan ? 'plan_ready' : 'completed';
+      }
+      if (runStatus === 'completed' || runStatus === 'plan_ready') {
+        sound.playSuccess();
+      } else {
+        sound.playAlert();
+      }
     } catch (err: any) {
+      runStatus = 'failed';
       get().updateLastAssistantMessage(`\n\n**Error:** ${err.message || err}`);
       sound.playAlert();
     } finally {
@@ -1045,8 +1262,27 @@ ${enrichedPrompt}`;
               }\`. Try clicking **Regenerate** or switching models in the top-right selector.`;
             }
           }
+          // Honest end-state banners: an incomplete/failed run must never
+          // read as "done", and a plan must say it is not implemented yet.
+          if (runStatus === 'incomplete' && !finalContent.includes('Run incomplete')) {
+            finalContent +=
+              `\n\n⚠️ **Run incomplete — this task is NOT finished.**` +
+              (runRemaining.length > 0
+                ? `\n\n**Remaining steps:**\n${runRemaining.map((t) => `- ${t}`).join('\n')}`
+                : '') +
+              `\n\nType **continue** to resume from the remaining steps.`;
+          } else if (runStatus === 'plan_ready' && !finalContent.includes('Plan ready — not yet implemented')) {
+            finalContent += `\n\n🧭 **Plan ready — not yet implemented.** Review the plan, then use **Proceed** on the checklist (or ask me to implement it) to start the actual work.`;
+          } else if (
+            runStatus === 'failed' &&
+            !finalContent.includes('NVIDIA Agent Error') &&
+            !finalContent.includes('**Error:**')
+          ) {
+            finalContent += `\n\n❌ **Run failed.** You can retry, or switch the model in the top-right selector.`;
+          }
           msgs[msgs.length - 1] = {
             ...last,
+            runStatus,
             toolCalls: dedupedTools,
             touchedFiles: touchedList,
             taskSteps:
@@ -1067,6 +1303,19 @@ ${enrichedPrompt}`;
       });
 
       await get().persistCurrentSession(projectPath);
+
+      // Settle the in-flight record (#13): clean finishes clear it; an
+      // incomplete/failed ending marks it settled (the chat already
+      // explains it) — only a record left at "running" by a dead process
+      // triggers the Resume banner at next launch.
+      if (runStatus === 'completed' || runStatus === 'plan_ready') {
+        writeInflightRecord(null);
+      } else {
+        const prior = readInflightRecord();
+        if (prior) {
+          writeInflightRecord({ ...prior, status: 'ended', remainingTodos: runRemaining });
+        }
+      }
 
       // Auto-drain follow-up queue unless aborted by user
       if (!get().isAborted && get().queuedPrompts.length > 0) {
@@ -1117,6 +1366,10 @@ ${enrichedPrompt}`;
     const req = get().pendingApproval;
     if (!req) return;
     await window.monoagent.security.respondApproval(req.id, approved);
-    set({ pendingApproval: null });
+    // Reveal the next queued approval, if any.
+    set((state) => ({
+      pendingApproval: state.approvalQueue[0] || null,
+      approvalQueue: state.approvalQueue.slice(1),
+    }));
   },
 }));

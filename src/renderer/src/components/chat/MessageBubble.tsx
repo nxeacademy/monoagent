@@ -17,6 +17,8 @@ import {
   ExternalLink,
   FileText,
   AlertTriangle,
+  AlertCircle,
+  ListChecks,
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
@@ -449,7 +451,28 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
                 </div>
               ) : msg.content ? (
                 <div className="relative">
+                  {msg.runStatus === 'incomplete' && (
+                    <div className="flex items-center gap-2 p-2.5 mb-1.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs font-mono">
+                      <AlertCircle size={13} className="text-amber-400 shrink-0" />
+                      <span className="font-bold">Run incomplete — this task is NOT finished.</span>
+                    </div>
+                  )}
+                  {msg.runStatus === 'failed' && (
+                    <div className="flex items-center gap-2 p-2.5 mb-1.5 rounded-xl bg-red-950/30 border border-red-500/40 text-red-200 text-xs font-mono">
+                      <AlertCircle size={13} className="text-red-400 shrink-0" />
+                      <span className="font-bold">Run failed.</span>
+                    </div>
+                  )}
+                  {msg.runStatus === 'plan_ready' && (
+                    <div className="flex items-center gap-2 p-2.5 mb-1.5 rounded-xl bg-cyan-950/30 border border-cyan-500/40 text-cyan-200 text-xs font-mono">
+                      <ListChecks size={13} className="text-cyan-400 shrink-0" />
+                      <span className="font-bold">Plan ready — not yet implemented.</span>
+                    </div>
+                  )}
                   {(msg.content.trim() === 'Task completed.' || msg.content.trim() === 'Task completed') &&
+                  msg.runStatus !== 'incomplete' &&
+                  msg.runStatus !== 'failed' &&
+                  msg.runStatus !== 'plan_ready' &&
                   (displayedTouched.length > 0 || (msg.toolCalls && msg.toolCalls.length > 0)) ? (
                     <div className="flex flex-col gap-1.5 p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-emerald-200 text-xs font-mono my-1">
                       <div className="flex items-center gap-2 font-bold text-emerald-300">
@@ -473,9 +496,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-slate-400 font-mono py-1 text-[11px]">
-                  {msg.toolCalls && msg.toolCalls.length > 0
-                    ? '✓ All tool operations completed.'
-                    : '✓ Turn completed.'}
+                  {msg.runStatus === 'incomplete'
+                    ? '⚠ Run incomplete — not finished.'
+                    : msg.runStatus === 'failed'
+                      ? '✗ Run failed.'
+                      : msg.runStatus === 'plan_ready'
+                        ? '🧭 Plan ready — not yet implemented.'
+                        : msg.toolCalls && msg.toolCalls.length > 0
+                          ? '✓ All tool operations completed.'
+                          : '✓ Turn completed.'}
                 </span>
               )}
 

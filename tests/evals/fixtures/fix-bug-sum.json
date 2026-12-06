@@ -1,0 +1,10 @@
+{
+  "id": "fix-bug-sum",
+  "title": "Fix an off-by-one in a sum function",
+  "files": {
+    "sum.js": "export function sumTo(n) {\n  let total = 0;\n  for (let i = 0; i < n; i++) total += i;\n  return total;\n}\n",
+    "sum.test.mjs": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { sumTo } from './sum.js';\ntest('sumTo(5) is 15', () => assert.equal(sumTo(5), 15));\ntest('sumTo(0) is 0', () => assert.equal(sumTo(0), 0));\n"
+  },
+  "prompt": "The tests in sum.test.mjs fail. Fix sum.js so all tests pass. Run the tests to verify.",
+  "verify": "node --test sum.test.mjs"
+}

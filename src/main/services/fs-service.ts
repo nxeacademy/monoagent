@@ -3,6 +3,7 @@ import * as path from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { FileNode } from '../../shared/types';
+import { resolveInsideWorkspace, isPathInsideWorkspace } from './path-jail';
 
 const rawExecAsync = promisify(exec);
 const execAsync = (cmd: string) => rawExecAsync(cmd, { windowsHide: true });
@@ -102,6 +103,20 @@ export class FsService {
     }
   }
 
+  /**
+   * Jail for MUTATING operations (Finding E-1). The old verifyPathContainment
+   * computed checks but never enforced anything. Writes, deletes and renames
+   * are now hard-contained in the active workspace root (lexical + symlink
+   * resolution via path-jail) whenever a root is set. Reads stay permissive:
+   * they serve the user's own file picker / explorer navigation in the
+   * trusted renderer and return content only to that same UI.
+   */
+  private jailMutation(targetPath: string): string {
+    const resolved = path.normalize(path.resolve(targetPath));
+    if (!this.activeWorkspaceRoot) return resolved;
+    return resolveInsideWorkspace(this.activeWorkspaceRoot, resolved);
+  }
+
   private verifyPathContainment(targetPath: string) {
     const resolved = path.normalize(path.resolve(targetPath));
     if (!this.activeWorkspaceRoot) {
@@ -197,8 +212,7 @@ export class FsService {
   }
 
   public writeFile(filePath: string, content: string): boolean {
-    const resolved = path.resolve(filePath);
-    this.verifyPathContainment(resolved);
+    const resolved = this.jailMutation(filePath);
     const dir = path.dirname(resolved);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
@@ -208,8 +222,10 @@ export class FsService {
   }
 
   public deleteFile(filePath: string): boolean {
-    const resolved = path.resolve(filePath);
-    this.verifyPathContainment(resolved);
+    const resolved = this.jailMutation(filePath);
+    if (resolved === this.activeWorkspaceRoot) {
+      throw new Error('Refusing to delete the workspace root itself.');
+    }
     if (fs.existsSync(resolved)) {
       const stat = fs.statSync(resolved);
       if (stat.isDirectory()) {
@@ -223,10 +239,8 @@ export class FsService {
   }
 
   public renamePath(oldPath: string, newPath: string): boolean {
-    const src = path.resolve(oldPath);
-    const dest = path.resolve(newPath);
-    this.verifyPathContainment(src);
-    this.verifyPathContainment(dest);
+    const src = this.jailMutation(oldPath);
+    const dest = this.jailMutation(newPath);
     if (!fs.existsSync(src)) return false;
     const destDir = path.dirname(dest);
     if (!fs.existsSync(destDir)) {
@@ -252,6 +266,9 @@ export class FsService {
     const baseNameWithoutExt = path.basename(fileName, path.extname(fileName)).replace(/[^a-zA-Z0-9_-]/g, '_');
     const cleanFileName = `${Date.now()}_${baseNameWithoutExt}${ext}`;
     const filePath = path.join(attachmentsDir, cleanFileName);
+    if (!isPathInsideWorkspace(baseDir, filePath)) {
+      throw new Error('Refusing to save attachment outside the workspace.');
+    }
 
     const match = dataUrl.match(/^data:[A-Za-z-+\/]+;base64,(.+)$/);
     const base64Str = match ? match[1] : dataUrl;

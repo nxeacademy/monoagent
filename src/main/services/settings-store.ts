@@ -22,6 +22,10 @@ interface StoredConfig {
   nvidiaModel: string;
   roleModels: RoleModelMap;
   nvidiaKeys: StoredKey[];
+  /** Auto-format on write (#12): enabled unless explicitly false. */
+  autoFormatOnWrite?: boolean;
+  /** Custom formatter command template ({file} placeholder), #12. */
+  formatterCommand?: string;
   /** Legacy single-key fields, migrated on load and then removed. */
   nvidiaApiKeyEncrypted?: string;
   nvidiaApiKeyPlain?: string;
@@ -279,6 +283,16 @@ export class SettingsStore {
       nvidiaApiKeySet: keys.length > 0,
       nvidiaApiKeyMasked: keys[0]?.masked,
       encryptionAvailable: this.encryptionAvailable(),
+      autoFormatOnWrite: this.config.autoFormatOnWrite !== false,
+      formatterCommand: this.config.formatterCommand || '',
+    };
+  }
+
+  /** Formatter settings for the auto-format-on-write hook (#12). */
+  public getFormatterSettings(): { autoFormatOnWrite: boolean; formatterCommand?: string } {
+    return {
+      autoFormatOnWrite: this.config.autoFormatOnWrite !== false,
+      formatterCommand: this.config.formatterCommand || undefined,
     };
   }
 
@@ -288,6 +302,8 @@ export class SettingsStore {
     nvidiaApiKey?: string;
     removeNvidiaKeyId?: string;
     roleModels?: Partial<RoleModelMap>;
+    autoFormatOnWrite?: boolean;
+    formatterCommand?: string;
   }): AppSettings {
     if (typeof update.nvidiaModel === 'string' && update.nvidiaModel.trim()) {
       this.config.nvidiaModel = sanitizeNvidiaModel(update.nvidiaModel);
@@ -298,6 +314,12 @@ export class SettingsStore {
     if (typeof update.removeNvidiaKeyId === 'string' && update.removeNvidiaKeyId) {
       this.removeNvidiaApiKey(update.removeNvidiaKeyId);
     }
+    if (typeof update.autoFormatOnWrite === 'boolean') {
+      this.config.autoFormatOnWrite = update.autoFormatOnWrite;
+    }
+    if (typeof update.formatterCommand === 'string') {
+      this.config.formatterCommand = update.formatterCommand;
+    }
     if (update.roleModels && typeof update.roleModels === 'object') {
       this.config.roleModels = sanitizeRoleModels({ ...this.config.roleModels, ...update.roleModels });
       // Keep the global default in sync with the orchestrator role.
@@ -305,5 +327,71 @@ export class SettingsStore {
     }
     this.persist();
     return this.getPublicSettings();
+  }
+
+  // ------------------------------------------------------- Config transfer
+  // Best-agent #17: export/import the AGENT configuration as one JSON
+  // document — models per role, formatter behaviour, permission mode.
+  // API KEYS ARE NEVER EXPORTED (they stay in the encrypted vault).
+
+  public exportAgentConfig(permissionMode?: string): string {
+    const doc = {
+      kind: 'monoagent-config',
+      version: 1,
+      nvidiaModel: this.config.nvidiaModel,
+      roleModels: this.config.roleModels,
+      autoFormatOnWrite: this.config.autoFormatOnWrite !== false,
+      formatterCommand: this.config.formatterCommand || '',
+      permissionMode: permissionMode || undefined,
+    };
+    return JSON.stringify(doc, null, 2);
+  }
+
+  public importAgentConfig(jsonText: string): { applied: string[]; permissionMode?: string; error?: string } {
+    let parsed: any;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return { applied: [], error: 'Config is not valid JSON.' };
+    }
+    if (!parsed || parsed.kind !== 'monoagent-config') {
+      return { applied: [], error: 'Not a MonoAgent config (kind must be "monoagent-config").' };
+    }
+    if (parsed.version !== 1) {
+      return { applied: [], error: `Unsupported config version ${String(parsed.version)}.` };
+    }
+    const applied: string[] = [];
+    const update: Parameters<SettingsStore['updateSettings']>[0] = {};
+    if (typeof parsed.nvidiaModel === 'string' && parsed.nvidiaModel.trim()) {
+      update.nvidiaModel = parsed.nvidiaModel;
+      applied.push('nvidiaModel');
+    }
+    if (parsed.roleModels && typeof parsed.roleModels === 'object') {
+      const known = Object.keys(DEFAULT_ROLE_MODELS);
+      const filtered: Record<string, string> = {};
+      for (const [role, model] of Object.entries(parsed.roleModels)) {
+        if (known.includes(role) && typeof model === 'string' && model.trim()) filtered[role] = model;
+      }
+      if (Object.keys(filtered).length > 0) {
+        update.roleModels = filtered as Partial<RoleModelMap>;
+        applied.push(`roleModels (${Object.keys(filtered).length})`);
+      }
+    }
+    if (typeof parsed.autoFormatOnWrite === 'boolean') {
+      update.autoFormatOnWrite = parsed.autoFormatOnWrite;
+      applied.push('autoFormatOnWrite');
+    }
+    if (typeof parsed.formatterCommand === 'string') {
+      update.formatterCommand = parsed.formatterCommand;
+      applied.push('formatterCommand');
+    }
+    if (Object.keys(update).length > 0) this.updateSettings(update);
+    const permissionMode =
+      typeof parsed.permissionMode === 'string' && ['ask', 'acceptEdits', 'plan', 'auto'].includes(parsed.permissionMode)
+        ? parsed.permissionMode
+        : undefined;
+    if (permissionMode) applied.push('permissionMode');
+    if (applied.length === 0) return { applied: [], error: 'Config contained no applicable settings.' };
+    return { applied, permissionMode };
   }
 }

@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { runWorkspaceAutoVerify } from './agent-brain';
+import { resolveInsideWorkspace } from './path-jail';
+import { getAgentIgnore } from './agent-ignore';
 
 const IGNORED_DIRS = new Set([
   'node_modules',
@@ -30,6 +32,71 @@ export interface ToolDefinition {
   };
 }
 
+/** Auto-format hook (#12): injected by the host; formats a just-written
+ *  file and returns a note for the tool output (or null). */
+export type FormatHook = (workspaceDir: string, absFile: string) => Promise<string | null>;
+let formatHook: FormatHook | null = null;
+export function setFormatHook(hook: FormatHook | null): void {
+  formatHook = hook;
+}
+
+/** Preview tools provider (#4): injected by the host (main.ts) — the tools
+ *  need the live PreviewService + an Electron window for screenshots, which
+ *  the tool engine itself must not depend on. */
+export interface PreviewToolsProvider {
+  start: (workspaceDir: string) => Promise<{ url: string }>;
+  console: (workspaceDir: string) => Promise<Array<{ level: string; message: string; time: number }>>;
+  screenshot: (workspaceDir: string) => Promise<{ path: string; width: number; height: number } | null>;
+}
+let previewToolsProvider: PreviewToolsProvider | null = null;
+export function setPreviewToolsProvider(provider: PreviewToolsProvider | null): void {
+  previewToolsProvider = provider;
+}
+export function hasPreviewToolsProvider(): boolean {
+  return previewToolsProvider !== null;
+}
+
+/** Step snapshots (#11): the host provides snapshot/revert (shadow git);
+ *  the runtime pushes a snapshot before every mutating batch, and the
+ *  agent's undo_last_step tool pops + reverts the most recent one. */
+export interface StepSnapshotProvider {
+  snapshot: (workspaceDir: string, label: string) => Promise<string | null>;
+  revert: (workspaceDir: string, id: string) => Promise<boolean>;
+}
+let stepSnapshotProvider: StepSnapshotProvider | null = null;
+export function setStepSnapshotProvider(provider: StepSnapshotProvider | null): void {
+  stepSnapshotProvider = provider;
+}
+const stepStacks = new Map<string, Array<{ id: string; label: string; at: number }>>();
+export async function pushStepSnapshot(workspaceDir: string, label: string): Promise<void> {
+  if (!stepSnapshotProvider) return;
+  const id = await stepSnapshotProvider.snapshot(workspaceDir, label).catch(() => null);
+  if (!id) return;
+  const key = path.resolve(workspaceDir);
+  const stack = stepStacks.get(key) || [];
+  stack.push({ id, label, at: Date.now() });
+  while (stack.length > 50) stack.shift();
+  stepStacks.set(key, stack);
+}
+export function stepSnapshotCount(workspaceDir: string): number {
+  return (stepStacks.get(path.resolve(workspaceDir)) || []).length;
+}
+
+/** Subagent spawning (#7): the host (NVIDIA service) runs the subagent in
+ *  an isolated worktree and merges its file changes back; only the summary
+ *  returns to the lead agent's context. */
+export interface SpawnAgentProvider {
+  spawn: (info: {
+    workspaceDir: string;
+    task: string;
+    role?: string;
+  }) => Promise<{ success: boolean; summary: string; filesChanged: string[] }>;
+}
+let spawnAgentProvider: SpawnAgentProvider | null = null;
+export function setSpawnAgentProvider(provider: SpawnAgentProvider | null): void {
+  spawnAgentProvider = provider;
+}
+
 export interface ToolExecutionResult {
   toolName: string;
   success: boolean;
@@ -53,13 +120,6 @@ function globPatternToRegex(pattern: string): RegExp {
     .replace(/\?/g, '[^/]')
     .replace(new RegExp(placeholder, 'g'), '.*');
   return new RegExp(`(^|/)${escaped}$`, 'i');
-}
-
-function resolveInsideWorkspace(workspaceDir: string, rawPath: string): string {
-  const normWorkspace = path.normalize(workspaceDir);
-  return path.isAbsolute(rawPath)
-    ? path.normalize(rawPath)
-    : path.normalize(path.join(normWorkspace, rawPath));
 }
 
 function replaceWithLineEndingTolerance(
@@ -351,12 +411,76 @@ export class UniversalToolEngine {
           },
         },
       },
+      {
+        type: 'function',
+        function: {
+          name: 'spawn_agent',
+          description:
+            'Delegate a self-contained sub-task to a subagent that works in an ISOLATED worktree copy of the workspace. Its file changes are merged back when it finishes; you receive only its summary and the list of merged files (its full transcript stays out of your context). Use for independent side tasks (e.g. "write the tests for X", "draft the docs page"). Subagents cannot spawn further subagents.',
+          parameters: {
+            type: 'object',
+            properties: {
+              task: { type: 'string', description: 'Complete, self-contained task description for the subagent.' },
+              role: { type: 'string', description: 'Optional specialist role for the subagent (e.g. coder, tester, documentation).' },
+            },
+            required: ['task'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'undo_last_step',
+          description:
+            'Revert the workspace to the snapshot taken immediately before the most recent mutating step (file writes/edits/deletes/shell changes). Use when the last step was a mistake. Each call undoes one step.',
+          parameters: { type: 'object', properties: {}, required: [] },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'preview_start',
+          description:
+            'Start (or reuse) the local preview server for this workspace and return its URL. Use after building web files, before preview_console.',
+          parameters: { type: 'object', properties: {}, required: [] },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'preview_console',
+          description:
+            'Read the browser console captured from the previewed page (log/warn/error, uncaught errors, unhandled rejections). After building web files you MUST call this and fix every error; a run with web changes cannot complete until a preview_console result reports 0 errors after the last edit.',
+          parameters: { type: 'object', properties: {}, required: [] },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'preview_screenshot',
+          description:
+            'Capture a PNG screenshot of the previewed page as it renders, saved into the workspace (.monoagent/preview-screenshot.png). Use it to sanity-check layout after web builds.',
+          parameters: { type: 'object', properties: {}, required: [] },
+        },
+      },
     ];
   }
 
   /**
    * Executes a tool call safely in the context of the workspace directory.
    */
+  /**
+   * .monoagentignore enforcement: a path the user has fenced off is refused
+   * for every direct file tool, exactly like an out-of-workspace path.
+   */
+  private static assertNotIgnored(normWorkspace: string, absPath: string, isDir = false): void {
+    const ignore = getAgentIgnore(normWorkspace);
+    if (ignore.patternCount > 0 && ignore.isIgnoredWithAncestors(absPath, isDir)) {
+      const rel = path.relative(normWorkspace, absPath).replace(/\\/g, '/');
+      throw new Error(`Path is blocked by .monoagentignore: ${rel}`);
+    }
+  }
+
   public static async executeTool(
     workspaceDir: string,
     toolName: string,
@@ -374,6 +498,7 @@ export class UniversalToolEngine {
           const rawPath = this.resolvePathArg(args);
           if (!rawPath) throw new Error('Missing "path" argument for write_file');
           const absPath = resolveInsideWorkspace(normWorkspace, rawPath);
+          this.assertNotIgnored(normWorkspace, absPath);
           const content = String(args.content ?? args.contents ?? args.text ?? args.code ?? '');
 
           const parentDir = path.dirname(absPath);
@@ -383,10 +508,11 @@ export class UniversalToolEngine {
           fs.writeFileSync(absPath, content, 'utf8');
           const bytes = Buffer.byteLength(content, 'utf8');
           const linesCount = content ? content.split(/\r?\n/).length : 0;
+          const fmtNote = formatHook ? await formatHook(normWorkspace, absPath).catch(() => null) : null;
           return {
             toolName,
             success: true,
-            output: `Wrote ${bytes} bytes (${linesCount} lines) to ${path.relative(normWorkspace, absPath).replace(/\\/g, '/')}`,
+            output: `Wrote ${bytes} bytes (${linesCount} lines) to ${path.relative(normWorkspace, absPath).replace(/\\/g, '/')}${fmtNote ? `\n${fmtNote}` : ''}`,
             filesChanged: [absPath],
           };
         }
@@ -397,6 +523,7 @@ export class UniversalToolEngine {
           const rawPath = this.resolvePathArg(args);
           if (!rawPath) throw new Error('Missing "path" argument for edit_file');
           const absPath = resolveInsideWorkspace(normWorkspace, rawPath);
+          this.assertNotIgnored(normWorkspace, absPath);
           if (!fs.existsSync(absPath)) throw new Error(`File not found: ${rawPath}`);
 
           const existing = fs.readFileSync(absPath, 'utf8');
@@ -431,10 +558,11 @@ export class UniversalToolEngine {
 
           fs.writeFileSync(absPath, applied.updated, 'utf8');
           const rel = path.relative(normWorkspace, absPath).replace(/\\/g, '/');
+          const fmtNote = formatHook ? await formatHook(normWorkspace, absPath).catch(() => null) : null;
           return {
             toolName,
             success: true,
-            output: `Edited ${rel} (${applied.count} replacement${applied.count === 1 ? '' : 's'})`,
+            output: `Edited ${rel} (${applied.count} replacement${applied.count === 1 ? '' : 's'})${fmtNote ? `\n${fmtNote}` : ''}`,
             filesChanged: [absPath],
           };
         }
@@ -444,6 +572,7 @@ export class UniversalToolEngine {
           const rawPath = this.resolvePathArg(args);
           if (!rawPath) throw new Error('Missing "path" argument for delete_file');
           const absPath = resolveInsideWorkspace(normWorkspace, rawPath);
+          this.assertNotIgnored(normWorkspace, absPath);
           const rel = path.relative(normWorkspace, absPath);
           if (rel.startsWith('..') || path.isAbsolute(rel)) {
             throw new Error(`Refusing to delete outside workspace root: ${rawPath}`);
@@ -465,6 +594,7 @@ export class UniversalToolEngine {
           const rawPath = this.resolvePathArg(args);
           if (!rawPath) throw new Error('Missing "path" argument for read_file');
           const absPath = resolveInsideWorkspace(normWorkspace, rawPath);
+          this.assertNotIgnored(normWorkspace, absPath);
           if (!fs.existsSync(absPath)) throw new Error(`File not found: ${rawPath}`);
           const stat = fs.statSync(absPath);
           if (stat.isDirectory()) throw new Error(`"${rawPath}" is a directory; use list_directory instead.`);
@@ -554,11 +684,14 @@ export class UniversalToolEngine {
         case 'list': {
           const rawPath = this.resolvePathArg(args);
           const targetDir = rawPath ? resolveInsideWorkspace(normWorkspace, rawPath) : normWorkspace;
+          this.assertNotIgnored(normWorkspace, targetDir, true);
           if (!fs.existsSync(targetDir)) throw new Error(`Directory not found: ${rawPath}`);
 
+          const agentIgnore = getAgentIgnore(normWorkspace);
           const entries = fs.readdirSync(targetDir, { withFileTypes: true });
           const sorted = entries
             .filter((e) => !IGNORED_DIRS.has(e.name))
+            .filter((e) => !agentIgnore.isIgnored(path.join(targetDir, e.name), e.isDirectory()))
             .sort((a, b) => {
               if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
               return a.name.localeCompare(b.name);
@@ -573,6 +706,7 @@ export class UniversalToolEngine {
         }
 
         case 'glob': {
+          const globIgnore = getAgentIgnore(normWorkspace);
           const pattern = String(args.pattern || '*').trim();
           const matcher =
             pattern === '*' || pattern === '**/*' ? null : globPatternToRegex(pattern);
@@ -584,6 +718,7 @@ export class UniversalToolEngine {
             for (const e of entries) {
               if (IGNORED_DIRS.has(e.name)) continue;
               const full = path.join(dir, e.name);
+              if (globIgnore.isIgnored(full, e.isDirectory())) continue;
               const rel = path.relative(normWorkspace, full).replace(/\\/g, '/');
               if (e.isDirectory()) {
                 walk(full, depth + 1);
@@ -609,7 +744,9 @@ export class UniversalToolEngine {
           if (!query) throw new Error('Missing "query" argument for grep');
           const scopeArg = this.resolvePathArg(args);
           const searchRoot = scopeArg ? resolveInsideWorkspace(normWorkspace, scopeArg) : normWorkspace;
+          this.assertNotIgnored(normWorkspace, searchRoot, true);
           if (!fs.existsSync(searchRoot)) throw new Error(`Path not found: ${scopeArg}`);
+          const grepIgnore = getAgentIgnore(normWorkspace);
 
           let regex: RegExp | null = null;
           try {
@@ -650,6 +787,7 @@ export class UniversalToolEngine {
             for (const e of entries) {
               if (IGNORED_DIRS.has(e.name)) continue;
               const full = path.join(target, e.name);
+              if (grepIgnore.isIgnored(full, e.isDirectory())) continue;
               if (e.isDirectory()) {
                 walkGrep(full, depth + 1);
               } else {
@@ -689,9 +827,88 @@ export class UniversalToolEngine {
           };
         }
 
+        case 'spawn_agent': {
+          if (!spawnAgentProvider) {
+            return { toolName, success: false, output: 'Subagent spawning is unavailable in this context (no spawn provider registered).' };
+          }
+          const task = String(args.task || '').trim();
+          if (!task) return { toolName, success: false, output: 'Error: spawn_agent requires a non-empty "task".' };
+          const spawned = await spawnAgentProvider.spawn({
+            workspaceDir: normWorkspace,
+            task,
+            role: args.role ? String(args.role) : undefined,
+          });
+          return {
+            toolName,
+            success: spawned.success,
+            output: `[subagent ${spawned.success ? 'completed' : 'did not complete'}] ${spawned.summary}${
+              spawned.filesChanged.length > 0
+                ? `\nMerged into the workspace: ${spawned.filesChanged.join(', ')}`
+                : '\nNo files were merged back.'
+            }`,
+            filesChanged: spawned.filesChanged,
+          };
+        }
+
+        case 'undo_last_step': {
+          if (!stepSnapshotProvider) {
+            return { toolName, success: false, output: 'Step snapshots are unavailable in this context (no snapshot provider registered).' };
+          }
+          const key = path.resolve(normWorkspace);
+          const stack = stepStacks.get(key) || [];
+          const last = stack.pop();
+          stepStacks.set(key, stack);
+          if (!last) {
+            return { toolName, success: false, output: 'No step snapshot available to undo.' };
+          }
+          const ok = await stepSnapshotProvider.revert(normWorkspace, last.id).catch(() => false);
+          return {
+            toolName,
+            success: ok,
+            output: ok
+              ? `Reverted the workspace to the snapshot taken before: ${last.label}. Files created after that point were removed and edits rolled back.`
+              : 'Snapshot revert failed — the workspace may be partially reverted; inspect the files before continuing.',
+          };
+        }
+
+        case 'preview_start': {
+          if (!previewToolsProvider) {
+            return { toolName, success: false, output: 'Preview tools are unavailable in this context (no preview provider registered).' };
+          }
+          const started = await previewToolsProvider.start(normWorkspace);
+          return { toolName, success: true, output: `Preview server running at ${started.url} — open it, then call preview_console to read the page console.` };
+        }
+
+        case 'preview_console': {
+          if (!previewToolsProvider) {
+            return { toolName, success: false, output: 'Preview tools are unavailable in this context (no preview provider registered).' };
+          }
+          const entries = await previewToolsProvider.console(normWorkspace);
+          const errors = entries.filter((e) => e.level === 'error');
+          const warnings = entries.filter((e) => e.level === 'warn');
+          const lines = entries.slice(-60).map((e) => `[${e.level}] ${e.message}`);
+          return {
+            toolName,
+            success: true,
+            output: `${lines.length > 0 ? lines.join('\n') : '(no console output captured yet — the page may not have been loaded since the server started)'}\n[preview-console] errors=${errors.length} warnings=${warnings.length}`,
+          };
+        }
+
+        case 'preview_screenshot': {
+          if (!previewToolsProvider) {
+            return { toolName, success: false, output: 'Preview tools are unavailable in this context (no preview provider registered).' };
+          }
+          const shot = await previewToolsProvider.screenshot(normWorkspace);
+          if (!shot) {
+            return { toolName, success: false, output: 'Screenshot unavailable (the app window/runtime could not capture the preview page).' };
+          }
+          return { toolName, success: true, output: `Screenshot captured (${shot.width}x${shot.height}) and saved to ${shot.path}.` };
+        }
+
         case 'verify_workspace': {
           const rawPaths: string[] = Array.isArray(args.paths) ? args.paths : [];
           const absTargets = rawPaths.map((p) => resolveInsideWorkspace(normWorkspace, String(p)));
+          for (const t of absTargets) this.assertNotIgnored(normWorkspace, t);
           const report = await runWorkspaceAutoVerify(
             normWorkspace,
             absTargets.length > 0 ? absTargets : undefined

@@ -1,0 +1,440 @@
+[
+  {
+    "area": "ignore",
+    "name": "patterns parsed",
+    "pass": true,
+    "evidence": "count=4"
+  },
+  {
+    "area": "ignore",
+    "name": "read_file refused for ignored dir",
+    "pass": true,
+    "evidence": "Error executing read_file: Path is blocked by .monoagentignore: secrets/api.txt"
+  },
+  {
+    "area": "ignore",
+    "name": "read_file refused for *.pem",
+    "pass": true,
+    "evidence": "Error executing read_file: Path is blocked by .monoagentigno"
+  },
+  {
+    "area": "ignore",
+    "name": "write_file refused into ignored dir",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "edit_file refused for ignored file",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "delete_file refused for ignored file",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "list_directory hides ignored entries",
+    "pass": true,
+    "evidence": "docs/ keys/ src/ .monoagentignore"
+  },
+  {
+    "area": "ignore",
+    "name": "list_directory refused for ignored dir itself",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "glob skips ignored paths",
+    "pass": true,
+    "evidence": ".monoagentignore docs/keep.md src/app.ts"
+  },
+  {
+    "area": "ignore",
+    "name": "grep never returns ignored file contents",
+    "pass": true,
+    "evidence": "src/app.ts:2: // TOPSECRET-VALUE appears here too"
+  },
+  {
+    "area": "ignore",
+    "name": "negation re-includes a file",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "docs/** blocks non-negated doc",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "normal files unaffected",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "ignore",
+    "name": "search-service skips ignored files",
+    "pass": true,
+    "evidence": "[\"/tmp/mono-best-6HrRqE/src/app.ts\"]"
+  },
+  {
+    "area": "stop-hooks",
+    "name": "failing Stop hook blocks completion, output fed back, fix completes the run",
+    "pass": true,
+    "evidence": "status=completed hookRuns=2 correctionSeen=true"
+  },
+  {
+    "area": "stop-hooks",
+    "name": "Stop hook actually executed (counter file)",
+    "pass": true,
+    "evidence": "hookRuns=2"
+  },
+  {
+    "area": "stop-hooks",
+    "name": "always-failing Stop hook => run ends incomplete, never completed",
+    "pass": true,
+    "evidence": "status=incomplete"
+  },
+  {
+    "area": "constitution",
+    "name": "directive rules extracted with literals",
+    "pass": true,
+    "evidence": "[[\"eval(\"],[\"var\"]]"
+  },
+  {
+    "area": "constitution",
+    "name": "violations found only in the offending file",
+    "pass": true,
+    "evidence": "[{\"file\":\"src/a.js\",\"literal\":\"eval(\",\"rule\":\"Never use `eval(` in any code.\",\"source\":\"MONOAGENT.md\"},{\"file\":\"src/a.js\",\"literal\":\"var\",\"r"
+  },
+  {
+    "area": "constitution",
+    "name": "gate blocks banned construct, correction completes the run",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "format",
+    "name": "custom formatter command runs on write",
+    "pass": true,
+    "evidence": "after=\"export const x = 1;\\nconst y = 2;\\n\" note=true"
+  },
+  {
+    "area": "format",
+    "name": "disabled in settings => no formatting",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "format",
+    "name": "prettier detected from project deps + local bin",
+    "pass": true,
+    "evidence": "\"/tmp/mono-best-gXptnh/node_modules/.bin/prettier\" --write \"/tmp/mono-best-gXptnh/src/c.ts\""
+  },
+  {
+    "area": "per-edit-checks",
+    "name": "failing project test is fed back in the SAME turn tool results",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "per-edit-checks",
+    "name": "model fixes from the feedback and the run completes",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "preview",
+    "name": "preview_start returns the server URL",
+    "pass": true,
+    "evidence": "Preview server running at http://127.0.0.1:3000 — open it, then call preview_console to re"
+  },
+  {
+    "area": "preview",
+    "name": "served page carries the console bridge",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "preview",
+    "name": "preview_console surfaces captured errors with the gate marker",
+    "pass": true,
+    "evidence": "[error] boom on load [preview-console] errors=1 warnings=0"
+  },
+  {
+    "area": "preview",
+    "name": "preview_console reports errors=0 when clean",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "preview",
+    "name": "preview_screenshot degrades cleanly without the app runtime",
+    "pass": true,
+    "evidence": "Screenshot unavailable (the app window/runtime could not capture the preview pag"
+  },
+  {
+    "area": "preview",
+    "name": "gate requires a clean preview_console after web edits",
+    "pass": true,
+    "evidence": "status=completed nudgeSeen=true"
+  },
+  {
+    "area": "review",
+    "name": "reviewer BLOCKING verdict reopens the run with findings as correction",
+    "pass": true,
+    "evidence": "reviewCalls=2 correctionSeen=true"
+  },
+  {
+    "area": "review",
+    "name": "after the fix the re-review approves and the run completes",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "shadow-git",
+    "name": "checkpoint works in a NON-git folder",
+    "pass": true,
+    "evidence": "3f79b820ebd0"
+  },
+  {
+    "area": "shadow-git",
+    "name": "rollback restores modified file and removes new file",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "shadow-git",
+    "name": "getFileAtCommit reads from the shadow repo",
+    "pass": true,
+    "evidence": "{\"original\":\"original\\n\",\"current\":\"original\\n\"}"
+  },
+  {
+    "area": "shadow-git",
+    "name": "real git workspace still uses project git",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "step-snapshots",
+    "name": "undo_last_step reverts the last step only, then the one before",
+    "pass": true,
+    "evidence": "status=completed remainingSnapshots=0"
+  },
+  {
+    "area": "step-snapshots",
+    "name": "undo with an empty stack fails cleanly",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "subagents",
+    "name": "subagent file is merged back into the lead workspace",
+    "pass": true,
+    "evidence": "merged"
+  },
+  {
+    "area": "subagents",
+    "name": "lead run completes with only the summary in its context",
+    "pass": true,
+    "evidence": "status=completed"
+  },
+  {
+    "area": "subagents",
+    "name": "nested spawn inside a subagent is refused by the depth cap",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "subagents",
+    "name": "worktree is cleaned up after the merge",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "compaction",
+    "name": "todo list is serialised VERBATIM into the compaction summary",
+    "pass": true,
+    "evidence": "[ACTIVE TASK LIST — preserved verbatim through compaction] | - [ ] Keep this exact todo title (in_progress) | - [x] Finished thing (completed)"
+  },
+  {
+    "area": "compaction",
+    "name": "mid-run compaction fires before overflow and the run still completes",
+    "pass": true,
+    "evidence": "status=completed budgetEvents=7"
+  },
+  {
+    "area": "compaction",
+    "name": "compacted context carries the todo list verbatim",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "rotation",
+    "name": "a 429 on the first key rotates to the second and the run completes",
+    "pass": true,
+    "evidence": "status=completed rotation=HTTP 429 — rate limited"
+  },
+  {
+    "area": "budget",
+    "name": "budget events stream turn + context estimate to the UI",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "trajectories",
+    "name": "a finished run is recorded and listed with its earned status",
+    "pass": true,
+    "evidence": "{\"runId\":\"run-mxazrhrt-2h5h\",\"startedAt\":1796510158265,\"prompt\":\"write a file for the trajectory\",\"model\":\"mock/model-1\",\"status\":\"completed"
+  },
+  {
+    "area": "trajectories",
+    "name": "replay returns the tool steps in order",
+    "pass": true,
+    "evidence": "1 steps"
+  },
+  {
+    "area": "trajectories",
+    "name": "one-click export produces an eval case with the tool sequence",
+    "pass": true,
+    "evidence": "{\"name\":\"trajectory-run-mxazrhrt-2h5h\",\"prompt\":\"write a file for the trajectory\",\"expectedStatus\":\"completed\",\"toolSequence\":[\"write_file\"]"
+  },
+  {
+    "area": "inspector",
+    "name": "shell verdict table (allow/ask/deny)",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "inspector",
+    "name": "path verdicts: credential + system paths ask, workspace file allows",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "inspector",
+    "name": "sandbox layer blocks inspector-denied commands",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "recipes",
+    "name": "valid recipe parses with params and steps",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "recipes",
+    "name": "render substitutes params and overrides",
+    "pass": true,
+    "evidence": "Run the recipe \"Add endpoint\" — Scaffold a REST endpoint.\nComplete every step in order, verifying as you go:\n1. Create t"
+  },
+  {
+    "area": "recipes",
+    "name": "render rejects unknown override params",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "recipes",
+    "name": "invalid recipes fail with explicit validation errors",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "recipes",
+    "name": "service lists valid recipes and reports broken ones",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "recipes",
+    "name": "service render-by-id applies overrides",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "blocks",
+    "name": "export produces a valid block JSON",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "blocks",
+    "name": "skill block imports as an installed plugin with its content",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "blocks",
+    "name": "rule block imports into MONOAGENT.md learnings",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "blocks",
+    "name": "invalid blocks are rejected with reasons",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "config",
+    "name": "export contains models/formatter/permission mode and NO keys",
+    "pass": true,
+    "evidence": "{   \"kind\": \"monoagent-config\",   \"version\": 1,   \"nvidiaModel\": \"nvidia/nemotron-3-ultra-550b-a55b\",   \"roleModels\": { "
+  },
+  {
+    "area": "config",
+    "name": "import applies the settings to a fresh store",
+    "pass": true,
+    "evidence": "{\"applied\":[\"nvidiaModel\",\"roleModels (11)\",\"autoFormatOnWrite\",\"formatterCommand\",\"permissionMode\"],\"permissionMode\":\"acceptEdits\"}"
+  },
+  {
+    "area": "config",
+    "name": "import rejects foreign/invalid documents",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "acp",
+    "name": "initialize/session/prompt round-trip completes with end_turn",
+    "pass": true,
+    "evidence": "{\"session\":\"fake-session-1\",\"stop\":\"end_turn\",\"agent\":\"FakeACP\"}"
+  },
+  {
+    "area": "acp",
+    "name": "session/update notifications stream to the caller",
+    "pass": true,
+    "evidence": "[{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"echo: hello acp\"}}]"
+  },
+  {
+    "area": "acp",
+    "name": "a dying agent fails the run with a clear error",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "modes",
+    "name": "mode tool policies are correct",
+    "pass": true,
+    "evidence": ""
+  },
+  {
+    "area": "modes",
+    "name": "architect mode refuses write_file and writes nothing",
+    "pass": true,
+    "evidence": "status=incomplete"
+  },
+  {
+    "area": "modes",
+    "name": "debug mode allows shell investigation but refuses writes",
+    "pass": true,
+    "evidence": "status=completed"
+  }
+]

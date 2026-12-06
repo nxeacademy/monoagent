@@ -74,7 +74,101 @@ fn resolve_inside(workspace: &Path, raw: &str) -> Result<PathBuf, String> {
     if !out.starts_with(&ws_norm) {
         return Err(format!("Refusing path outside workspace: {}", raw));
     }
+    // Symlink containment (Finding E-1): canonicalise the workspace and the
+    // deepest existing ancestor of the target; a symlinked component that
+    // resolves outside the real workspace root is refused, and the returned
+    // path is rebuilt from the canonical ancestor so later writes cannot be
+    // redirected outside either.
+    let ws_real = workspace.canonicalize().unwrap_or_else(|_| ws_norm.clone());
+    let mut existing = out.clone();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        match existing.file_name() {
+            Some(name) => tail.push(name.to_os_string()),
+            None => break,
+        }
+        if !existing.pop() {
+            break;
+        }
+    }
+    if let Ok(real) = existing.canonicalize() {
+        if !real.starts_with(&ws_real) {
+            return Err(format!(
+                "Refusing path outside workspace (symlink escape): {}",
+                raw
+            ));
+        }
+        let mut rebuilt = real;
+        for part in tail.iter().rev() {
+            rebuilt.push(part);
+        }
+        if !rebuilt.starts_with(&ws_real) {
+            return Err(format!("Refusing path outside workspace: {}", raw));
+        }
+        return Ok(rebuilt);
+    }
     Ok(out)
+}
+
+#[cfg(test)]
+mod jail_tests {
+    use super::resolve_inside;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn temp_ws(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "monoagent-jail-test-{}-{}",
+            tag,
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+
+    #[test]
+    fn nested_relative_path_is_allowed() {
+        let ws = temp_ws("nested");
+        let out = resolve_inside(&ws, "src/deep/file.txt").unwrap();
+        assert!(out.starts_with(&ws));
+        assert!(out.ends_with("src/deep/file.txt"));
+    }
+
+    #[test]
+    fn dotdot_escape_is_refused() {
+        let ws = temp_ws("dotdot");
+        assert!(resolve_inside(&ws, "../escape.txt").is_err());
+        assert!(resolve_inside(&ws, "a/../../escape.txt").is_err());
+    }
+
+    #[test]
+    fn absolute_outside_path_is_refused() {
+        let ws = temp_ws("abs");
+        let outside = std::env::temp_dir().join("monoagent-jail-outside.txt");
+        assert!(resolve_inside(&ws, outside.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn absolute_inside_path_is_allowed() {
+        let ws = temp_ws("absin");
+        let inside = ws.join("keep.txt");
+        let out = resolve_inside(&ws, inside.to_str().unwrap()).unwrap();
+        assert_eq!(out, inside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_escape_is_refused() {
+        let ws = temp_ws("symlink");
+        let outside = temp_ws("symlink-target");
+        std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
+        assert!(resolve_inside(&ws, "link/evil.txt").is_err());
+        // A symlink that stays inside the workspace remains allowed.
+        fs::create_dir_all(ws.join("real")).unwrap();
+        std::os::unix::fs::symlink(ws.join("real"), ws.join("inner-link")).unwrap();
+        assert!(resolve_inside(&ws, "inner-link/ok.txt").is_ok());
+    }
 }
 
 fn rel_of(workspace: &Path, abs: &Path) -> String {

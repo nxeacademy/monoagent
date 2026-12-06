@@ -1,0 +1,10 @@
+{
+  "id": "fix-regex-email",
+  "title": "Fix a broken email regex",
+  "files": {
+    "mail.js": "export const EMAIL_RE = /^\\w+@\\w+$/;\nexport function isEmail(s) { return EMAIL_RE.test(s); }\n",
+    "mail.test.mjs": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { isEmail } from './mail.js';\ntest('valid', () => assert.equal(isEmail('a.b@x-y.example.com'), true));\ntest('invalid no tld', () => assert.equal(isEmail('a@b'), false));\ntest('invalid plain', () => assert.equal(isEmail('nope'), false));\n"
+  },
+  "prompt": "The email validator in mail.js is wrong (it rejects valid addresses and accepts invalid ones). Fix it so mail.test.mjs passes, and run the tests to verify.",
+  "verify": "node --test mail.test.mjs"
+}

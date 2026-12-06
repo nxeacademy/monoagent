@@ -173,6 +173,9 @@ export const EditorView: React.FC = () => {
             }
           },
           freeInlineCompletions: () => {},
+          // Monaco calls this when the provider registration is disposed;
+          // without it the editor throws on unmount.
+          disposeInlineCompletions: () => {},
         });
       }
     } catch {}

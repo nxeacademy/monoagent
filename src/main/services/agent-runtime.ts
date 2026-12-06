@@ -1,7 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { UniversalToolEngine, ToolExecutionResult } from './universal-tools';
+import { UniversalToolEngine, ToolExecutionResult, pushStepSnapshot } from './universal-tools';
 import { runWorkspaceAutoVerify } from './agent-brain';
+import { lintConstitution, formatConstitutionViolations } from './constitution';
+import { runProjectChecks } from './project-check';
+import { tryResolveInsideWorkspace } from './path-jail';
 import {
   RustCoreService,
   RUST_TOOL_NAMES,
@@ -14,6 +17,110 @@ export const rustCore = new RustCoreService();
 
 const SHELL_TOOLS = new Set(['bash', 'run_command', 'terminal']);
 
+/**
+ * Shell-command security gate (Finding E-1 companion fix).
+ *
+ * Shell access is inherently unjailed — a command can touch anything the user
+ * can — so it is governed by permission modes + the approval modal instead of
+ * the path jail. The gate itself is wired by the Electron main process
+ * (permission-mode decide -> SecurityService.requestApproval); when no gate is
+ * wired (unit/service-level contexts) commands are allowed, exactly as the
+ * tool engine behaved before. Both the TS and Rust execution paths consult
+ * this gate before a shell tool runs.
+ */
+export interface AgentCommandGateVerdict {
+  allowed: boolean;
+  reason?: string;
+}
+export type AgentCommandGate = (info: {
+  command: string;
+  workspaceDir: string;
+  toolName: string;
+}) => Promise<AgentCommandGateVerdict>;
+
+let agentCommandGate: AgentCommandGate | null = null;
+
+export function setAgentCommandGate(gate: AgentCommandGate | null): void {
+  agentCommandGate = gate;
+}
+
+// ---------------------------------------------------------------------------
+// Completion-gate hooks (best-agent pass): optional, injected by the host
+// (main.ts / tests). Each returns a verdict for the CURRENT workspace state;
+// the gate re-asks whenever the edit epoch has advanced past the last pass.
+// ---------------------------------------------------------------------------
+
+export interface StopGateVerdict {
+  blocked: boolean;
+  output: string;
+}
+export type StopGateHook = (workspaceDir: string) => Promise<StopGateVerdict | null>;
+let stopGateHook: StopGateHook | null = null;
+export function setStopGateHook(hook: StopGateHook | null): void {
+  stopGateHook = hook;
+}
+
+export interface ReviewGateVerdict {
+  blocking: boolean;
+  findings: string;
+}
+export type ReviewGateHook = (info: {
+  workspaceDir: string;
+  filesChanged: string[];
+}) => Promise<ReviewGateVerdict | null>;
+let reviewGateHook: ReviewGateHook | null = null;
+export function setReviewGateHook(hook: ReviewGateHook | null): void {
+  reviewGateHook = hook;
+}
+
+export interface PreviewGateInfo {
+  /** True when a preview provider is available in this process. */
+  available: boolean;
+  /** True when any run-touched file is a web file needing a console check. */
+  webFilesTouched: boolean;
+}
+export type PreviewGateHook = (info: {
+  workspaceDir: string;
+  filesChanged: string[];
+}) => Promise<PreviewGateInfo | null>;
+let previewGateHook: PreviewGateHook | null = null;
+export function setPreviewGateHook(hook: PreviewGateHook | null): void {
+  previewGateHook = hook;
+}
+
+async function evaluateShellGate(
+  workspaceDir: string,
+  tc: ExecutableToolCall,
+  cache?: Map<string, Promise<ToolExecutionResult | null>>
+): Promise<ToolExecutionResult | null> {
+  if (!agentCommandGate || tc.parseError || !SHELL_TOOLS.has(tc.name)) return null;
+  const command = String(tc.args?.command || tc.args?.cmd || '').trim();
+  if (!command) return null;
+  // One tool call = one gate consultation. The Rust pre-check and the TS
+  // fallback (runSingle) both evaluate the gate for the same call; without
+  // this cache a DENIED command produced a SECOND approval modal for the
+  // same command, and the run hung waiting for an answer nobody saw.
+  if (cache && tc.id) {
+    const hit = cache.get(tc.id);
+    if (hit) return hit;
+    const pending = evaluateShellGate(workspaceDir, tc);
+    cache.set(tc.id, pending);
+    return pending;
+  }
+  let verdict: AgentCommandGateVerdict;
+  try {
+    verdict = await agentCommandGate({ command, workspaceDir, toolName: tc.name });
+  } catch (err: any) {
+    verdict = { allowed: false, reason: `security gate error: ${err?.message || err}` };
+  }
+  if (verdict.allowed) return null;
+  return {
+    toolName: tc.name,
+    success: false,
+    output: `Command blocked by the security gate${verdict.reason ? `: ${verdict.reason}` : ''}. Do not retry the same command; continue with a safer approach or report the block to the user.`,
+  };
+}
+
 export interface AgentHistoryTurn {
   role: 'user' | 'assistant';
   content: string;
@@ -24,6 +131,49 @@ export interface AgentRunOptions {
   images?: string[];
   /** Active specialist role — the NVIDIA service resolves its model from Settings roleModels. */
   specialistRole?: string;
+  /**
+   * Explicit plan-only run (user asked for a plan only via /plan, Plan Mode,
+   * or an architect phase). Such a run ends as "plan_ready", never "completed",
+   * and must not implement anything.
+   */
+  planOnly?: boolean;
+  /** True for spawn_agent sub-runs: spawn_agent is removed from the tool
+   *  catalogue so subagents cannot spawn recursively (#7 depth cap). */
+  isSubagent?: boolean;
+  /** Agent mode (#20): orchestrator (all tools) | architect (read-only) |
+   *  debug (read + shell, no file mutation). */
+  agentMode?: string;
+}
+
+/** Agent modes (#20, Cursor-style modes): each mode restricts the tool
+ *  set and resolves its model from the matching specialist role. */
+export type AgentMode = 'orchestrator' | 'architect' | 'debug';
+
+export const FILE_MUTATION_TOOLS = new Set([
+  'write_file', 'write_to_file', 'create_file', 'write',
+  'edit_file', 'replace_file_content', 'edit',
+  'delete_file', 'remove_file',
+]);
+
+export function denyToolsForMode(mode?: string): Set<string> {
+  if (mode === 'architect') {
+    return new Set([
+      ...FILE_MUTATION_TOOLS,
+      'bash', 'run_command', 'terminal',
+      'spawn_agent', 'undo_last_step',
+      'preview_start',
+    ]);
+  }
+  if (mode === 'debug') {
+    return new Set([...FILE_MUTATION_TOOLS, 'spawn_agent']);
+  }
+  return new Set();
+}
+
+export function roleForMode(mode?: string): string | undefined {
+  if (mode === 'architect') return 'architect';
+  if (mode === 'debug') return 'debugger';
+  return undefined;
 }
 
 export interface AgentRunBrainState {
@@ -33,6 +183,26 @@ export interface AgentRunBrainState {
   autoVerifyRan: boolean;
   continueNudges: number;
   autoFixNudges: number;
+  /** Monotonic counter bumped on every file mutation; gates keyed to the
+   *  workspace state (Stop hooks, review, preview, constitution) re-run only
+   *  when this advances past the epoch they last passed at. */
+  editEpoch: number;
+  stopGatePassedAtEpoch: number;
+  reviewPassedAtEpoch: number;
+  previewCleanAtEpoch: number;
+  constitutionPassedAtEpoch: number;
+  /** Optional trajectory sink (#9), set by the owning service per run. */
+  trajectoryHook?: (step: TrajectoryToolStep) => void;
+}
+
+/** Trajectory hook (#9): when set on the brain state, every finalized tool
+ *  outcome is reported for the run's trajectory record. */
+export interface TrajectoryToolStep {
+  tool: string;
+  argsSummary?: string;
+  success: boolean;
+  output?: string;
+  filesChanged?: string[];
 }
 
 export function createBrainState(): AgentRunBrainState {
@@ -43,7 +213,108 @@ export function createBrainState(): AgentRunBrainState {
     autoVerifyRan: false,
     continueNudges: 0,
     autoFixNudges: 0,
+    editEpoch: 0,
+    stopGatePassedAtEpoch: -1,
+    reviewPassedAtEpoch: -1,
+    previewCleanAtEpoch: -1,
+    constitutionPassedAtEpoch: -1,
   };
+}
+
+/** A todo counts as finished only when completed or verified — never by default. */
+export function isTodoDoneStatus(status: string): boolean {
+  return status === 'completed' || status === 'verified';
+}
+
+export interface ParsedPlanTodo {
+  title: string;
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+function normalizeTodoTitle(title: string): string {
+  return title
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\.+$/, '')
+    .toLowerCase();
+}
+
+/**
+ * Parse plan steps out of free-form markdown the model produced as TEXT
+ * (implementation plans, Plan Mode output, /plan output). Before this existed,
+ * only `todowrite` tool output fed the brain — markdown plans were invisible
+ * to the completion gate, so a run could "finish" with its whole plan undone.
+ * Recognised forms:
+ *   - [ ] Step title        - [x] Step title (done)
+ *   Step 3: Step title      3. Step title   (only under a plan/steps heading)
+ */
+export function parseMarkdownPlanTodos(text: string): ParsedPlanTodo[] {
+  if (!text) return [];
+  const out: ParsedPlanTodo[] = [];
+  const seen = new Set<string>();
+  const push = (title: string, status: ParsedPlanTodo['status']) => {
+    const clean = title.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (clean.length < 3) return;
+    if (clean.includes('...') || clean.includes('…')) return; // format placeholders
+    const key = normalizeTodoTitle(clean);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ title: clean, status });
+  };
+  let inStepsSection = false;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    if (heading) {
+      inStepsSection = /step|task|todo|implementation|plan/i.test(heading[1]);
+      continue;
+    }
+    const checkbox = line.match(/^[-*]\s*\[([ xX])\]\s*(.+)$/);
+    if (checkbox) {
+      push(checkbox[2], checkbox[1].toLowerCase() === 'x' ? 'completed' : 'pending');
+      continue;
+    }
+    const stepLine = line.match(/^(?:step\s+\d+\s*[:\-.)]|(\d+)[.)])\s*(.+)$/i);
+    if (stepLine && (inStepsSection || /^step\s/i.test(line))) {
+      push(stepLine[2], 'pending');
+    }
+  }
+  return out.slice(0, 15);
+}
+
+/**
+ * Merge markdown-parsed plan steps into the brain's todo state. Existing
+ * entries keep their progress (a re-stated plan never downgrades a finished
+ * step); new steps are appended. Returns how many steps the brain now tracks.
+ */
+export function mergePlanTodosIntoBrain(brainState: AgentRunBrainState, text: string): number {
+  const parsed = parseMarkdownPlanTodos(text);
+  if (parsed.length === 0) return brainState.latestTodos.length;
+  for (const p of parsed) {
+    const key = normalizeTodoTitle(p.title);
+    const existing = brainState.latestTodos.find((t) => normalizeTodoTitle(t.title) === key);
+    if (existing) {
+      if (p.status === 'completed' && !isTodoDoneStatus(existing.status)) {
+        existing.status = 'completed';
+      } else if (p.status === 'in_progress' && existing.status === 'pending') {
+        existing.status = 'in_progress';
+      }
+      continue;
+    }
+    brainState.latestTodos.push({
+      id: `todo_md_${brainState.latestTodos.length + 1}`,
+      title: p.title,
+      specialist: 'orchestrator',
+      status: p.status,
+    });
+  }
+  return brainState.latestTodos.length;
+}
+
+/** Steps that still owe the user real work. */
+export function remainingBrainTodos(brainState: AgentRunBrainState) {
+  return brainState.latestTodos.filter((t) => !isTodoDoneStatus(t.status));
 }
 
 export interface ExecutableToolCall {
@@ -123,7 +394,7 @@ export function buildClaudeCodeSystemPrompt(params: {
 
 CORE WORKFLOW (CLAUDE CODE STANDARD):
 1. INSPECT FIRST: Before editing existing files, locate call sites with \`grep\`/\`glob\`/\`list_directory\` and read relevant slices with \`read_file\`. Never guess symbol names or file contents.
-2. PLAN MULTI-STEP WORK: When a task takes 3+ distinct steps, call \`todowrite\` to keep a clean live checklist updated as steps move from pending -> in_progress -> completed.
+2. PLAN MULTI-STEP WORK: When a task takes 3+ distinct steps, call \`todowrite\` to keep a clean live checklist updated as steps move from pending -> in_progress -> completed. A plan or checklist by itself is NEVER the finished task: after planning, implement every step in the same run and only conclude when all steps are completed and verified.
 3. SURGICAL & CLEAN EDITS: Prefer \`edit_file\` for modifying existing files and \`write_file\` for new files. Never leave placeholders, TODO stubs, or duplicated logic; keep functions modular with early returns and preserve unrelated comments.
 4. VERIFY BEFORE REPORTING: After modifying code, run relevant verification via \`bash\` (typecheck, lint, tests, or build — e.g. \`npx tsc --noEmit\` or workspace scripts) and fix all reported errors before concluding.
 5. TRUTHFUL CONCISE OUTPUT: Only report file paths, symbols, implemented behavior, and command/test results you directly observed in tool outputs. Summarize exact changes concisely.
@@ -143,8 +414,12 @@ export async function executeToolBatchParallel(params: {
   filesWrittenByTools: Set<string>;
   onEvent?: (event: any) => void;
   brainState?: AgentRunBrainState;
+  /** Agent modes (#20): tools the current mode forbids. Denied calls are
+   *  refused with an explanatory result — never executed. */
+  denyTools?: Set<string>;
+  denyReason?: string;
 }): Promise<BatchToolOutcome[]> {
-  const { workspaceDir, calls, filesWrittenByTools, onEvent, brainState } = params;
+  const { workspaceDir, calls, filesWrittenByTools, onEvent, brainState, denyTools, denyReason } = params;
   const outcomes: BatchToolOutcome[] = [];
 
   const finalize = async (
@@ -184,9 +459,17 @@ export async function executeToolBatchParallel(params: {
       if (touchedNow.length > 0 || tc.name === 'delete_file') {
         brainState.verifiedAfterLastEdit = false;
         brainState.autoVerifyRan = false;
+        brainState.editEpoch++;
       }
       if (execResult.taskSteps) {
         brainState.latestTodos = execResult.taskSteps;
+      }
+      if (tc.name === 'preview_console' && execResult.success) {
+        // The preview tools mark their output with [preview-console] errors=N.
+        const m = /\[preview-console\] errors=(\d+)/.exec(execResult.output || '');
+        if (m && Number(m[1]) === 0) {
+          brainState.previewCleanAtEpoch = brainState.editEpoch;
+        }
       }
       if (tc.name === 'verify_workspace') {
         brainState.verifiedAfterLastEdit = execResult.success;
@@ -216,6 +499,14 @@ export async function executeToolBatchParallel(params: {
       }
     }
 
+    brainState?.trajectoryHook?.({
+      tool: tc.name,
+      argsSummary: JSON.stringify(tc.args || {}),
+      success: execResult.success,
+      output: execResult.output,
+      filesChanged: touchedNow.map((t) => t.path),
+    });
+
     if (touchedNow.length > 0) {
       onEvent?.({ type: 'files_changed', directory: workspaceDir, files: touchedNow });
     }
@@ -236,18 +527,35 @@ export async function executeToolBatchParallel(params: {
     return { id: tc.id, name: tc.name, result: execResult };
   };
 
+  // Per-batch gate verdict cache: one tool call is gated exactly once, no
+  // matter whether the Rust pre-check or the TS fallback reaches it first.
+  const gateCache = new Map<string, Promise<ToolExecutionResult | null>>();
+
   const runSingle = async (tc: ExecutableToolCall): Promise<BatchToolOutcome> => {
     const preBashSnap =
       !tc.parseError && SHELL_TOOLS.has(tc.name) ? snapshotWorkspaceFiles(workspaceDir) : null;
+    const gateBlock = tc.parseError ? null : await evaluateShellGate(workspaceDir, tc, gateCache);
+    const modeBlock: ToolExecutionResult | null =
+      !tc.parseError && denyTools?.has(tc.name)
+        ? {
+            toolName: tc.name,
+            success: false,
+            output: `Tool "${tc.name}" is disabled in the current agent mode${denyReason ? ` (${denyReason})` : ''}. Work within the mode's tool set or ask the user to switch modes.`,
+          }
+        : null;
     const execResult: ToolExecutionResult = tc.parseError
       ? {
           toolName: tc.name,
           success: false,
           output: `Invalid JSON arguments (${tc.parseError}). Re-call ${tc.name} with valid JSON.`,
         }
-      : await UniversalToolEngine.executeTool(workspaceDir, tc.name, tc.args, (chunk) => {
-          onEvent?.({ type: 'tool_output_delta', id: tc.id, chunk });
-        });
+      : modeBlock
+        ? modeBlock
+        : gateBlock
+          ? gateBlock
+          : await UniversalToolEngine.executeTool(workspaceDir, tc.name, tc.args, (chunk) => {
+              onEvent?.({ type: 'tool_output_delta', id: tc.id, chunk });
+            });
     return finalize(tc, execResult, preBashSnap);
   };
 
@@ -259,6 +567,12 @@ export async function executeToolBatchParallel(params: {
    */
   const runRustRun = async (run: ExecutableToolCall[]): Promise<BatchToolOutcome[] | null> => {
     if (!(await rustCore.isAvailable())) return null;
+    // Shell calls inside a Rust run must pass the same security gate as the
+    // TS path; a blocked call aborts the Rust run so runSingle can surface
+    // the gate verdict as the tool result.
+    for (const c of run) {
+      if (SHELL_TOOLS.has(c.name) && (await evaluateShellGate(workspaceDir, c, gateCache))) return null;
+    }
     const hasShell = run.some((c) => SHELL_TOOLS.has(c.name));
     const preSnap = hasShell ? snapshotWorkspaceFiles(workspaceDir) : null;
     rustCore.setProgressHandler((callId, _kind, text) => {
@@ -300,8 +614,41 @@ export async function executeToolBatchParallel(params: {
     }
   };
 
-  const isRustEligible = (tc: ExecutableToolCall): boolean =>
-    !tc.parseError && RUST_TOOL_NAMES.has(tc.name);
+  const PATH_ARG_TOOLS = new Set([
+    'read_file', 'read', 'cat',
+    'write_file', 'write_to_file', 'create_file', 'write',
+    'edit_file', 'replace_file_content', 'edit',
+    'delete_file', 'remove_file',
+    'list_directory', 'list', 'grep',
+  ]);
+  const isRustEligible = (tc: ExecutableToolCall): boolean => {
+    if (tc.parseError || !RUST_TOOL_NAMES.has(tc.name)) return false;
+    // Mode-denied tools (#20) never take the Rust path — runSingle refuses them.
+    if (denyTools?.has(tc.name)) return false;
+    // Path jail parity (Finding E-1): the Rust sidecar containment is lexical
+    // only, so any path-bearing call must first pass the full TS jail
+    // (including symlink resolution). Refused paths fall back to the TS path,
+    // which returns the jail error as the tool result.
+    if (PATH_ARG_TOOLS.has(tc.name)) {
+      const raw = String(
+        tc.args?.path || tc.args?.filePath || tc.args?.file_path || tc.args?.filepath ||
+          tc.args?.filename || tc.args?.target_file || tc.args?.file || ''
+      ).trim();
+      if (raw && !tryResolveInsideWorkspace(workspaceDir, raw)) return false;
+    }
+    return true;
+  };
+
+  // Step snapshot (#11): before a batch that can mutate the workspace,
+  // snapshot it so the agent can undo_last_step if the step goes wrong.
+  const MUTATING_TOOLS = new Set([
+    'write_file', 'write_to_file', 'create_file', 'write',
+    'edit_file', 'replace_file_content', 'edit',
+    'delete_file', 'remove_file',
+  ]);
+  if (calls.some((c) => !c.parseError && (MUTATING_TOOLS.has(c.name) || SHELL_TOOLS.has(c.name)))) {
+    await pushStepSnapshot(workspaceDir, `before ${calls.map((c) => c.name).join(', ')}`).catch(() => {});
+  }
 
   let i = 0;
   while (i < calls.length) {
@@ -353,14 +700,56 @@ export async function executeToolBatchParallel(params: {
     }
   }
 
+  // Per-edit lint/test feedback (#3, Aider pattern): if this batch mutated
+  // files, run the project's own check commands ONCE and attach the result
+  // to the last mutating outcome, so the model sees failures in this turn's
+  // tool results — while its context is hot — instead of only at the gate.
+  if (brainState) {
+    const mutating = outcomes.filter((o) => (o.result.filesChanged?.length || 0) > 0);
+    if (mutating.length > 0) {
+      const check = await runProjectChecks(workspaceDir).catch(() => null);
+      if (check && check.ran) {
+        const target = mutating[mutating.length - 1];
+        if (check.ok) {
+          target.result.output += `\n[project checks after edit: PASS (${check.commands.join(' + ')})]`;
+          if (brainState.lastFailedCommand?.startsWith('[project checks]')) {
+            brainState.lastFailedCommand = null;
+          }
+        } else {
+          target.result.output += `\n[project checks after edit: FAILED — fix these before finishing]\n${check.summary}`;
+          brainState.lastFailedCommand = `[project checks]\n${check.summary}`;
+          onEvent?.({ type: 'status', text: 'Project checks failed after the last edit — feedback sent to the agent.' });
+        }
+      }
+    }
+  }
+
   return outcomes;
 }
 
+export interface BrainGateResult {
+  shouldContinue: boolean;
+  correctionPrompt?: string;
+  /** True when the run must end as INCOMPLETE (never as success). */
+  incomplete?: boolean;
+  /** Why the run is incomplete, when it is. */
+  reason?: string;
+  /** Titles of steps still owed to the user, when any. */
+  remainingTodos?: string[];
+}
+
 /**
- * Brain Completion Gate: before an agent finishes a turn with zero tool calls, verifies:
- * 1. No checklist steps remain incomplete
+ * Brain Completion Gate — completion must be EARNED. Before an agent may
+ * finish a turn with zero tool calls, this verifies:
+ * 1. Modified files pass automated syntax/type checks (re-run after every
+ *    fix attempt; a failed verify can never be waved through)
  * 2. No failed bash/verification command was left unresolved
- * 3. Modified files pass automated syntax/type checks (triggering auto-fix loop if bugs found)
+ * 3. No checklist steps (todowrite OR markdown plan) remain incomplete
+ *
+ * There are NO silent give-up caps: while turns remain, unfinished work
+ * always sends the agent back to work. When the turn budget is genuinely
+ * exhausted, the gate reports `incomplete` so the caller ends the run as
+ * INCOMPLETE with the remaining steps listed — never as success.
  */
 export async function evaluateBrainCompletionGate(params: {
   workspaceDir: string;
@@ -369,47 +758,16 @@ export async function evaluateBrainCompletionGate(params: {
   turn: number;
   maxTurns: number;
   onEvent?: (event: any) => void;
-}): Promise<{ shouldContinue: boolean; correctionPrompt?: string }> {
+}): Promise<BrainGateResult> {
   const { workspaceDir, brainState, filesWrittenByTools, turn, maxTurns, onEvent } = params;
-  if (turn >= maxTurns - 2) {
-    return { shouldContinue: false };
-  }
+  const canContinue = turn < maxTurns - 1;
+  const remainingTodos = remainingBrainTodos(brainState);
+  const remainingTitles = remainingTodos.map((t) => t.title);
 
-  // Gate 1: Incomplete todowrite plan steps
-  const remainingTodos = brainState.latestTodos.filter((t) => t.status !== 'completed');
-  if (remainingTodos.length > 0 && brainState.continueNudges < 2) {
-    brainState.continueNudges++;
-    const preview = remainingTodos
-      .slice(0, 5)
-      .map((t) => `- ${t.title}`)
-      .join('\n');
-    onEvent?.({
-      type: 'status',
-      text: `Brain finishing ${remainingTodos.length} remaining task step(s)…`,
-    });
-    return {
-      shouldContinue: true,
-      correctionPrompt: `You still have ${remainingTodos.length} incomplete step(s) in your todowrite checklist:\n${preview}\n\nContinue implementing them completely right now inside "${workspaceDir}" without asking the user, and mark finished steps as completed in todowrite.`,
-    };
-  }
-
-  // Gate 2: Unresolved failed command
-  if (brainState.lastFailedCommand && brainState.autoFixNudges < 2) {
-    brainState.autoFixNudges++;
-    const snippet = brainState.lastFailedCommand.slice(0, 2200);
-    brainState.lastFailedCommand = null;
-    onEvent?.({
-      type: 'status',
-      text: 'Brain detected failed command — diagnosing & auto-fixing…',
-    });
-    return {
-      shouldContinue: true,
-      correctionPrompt: `The previous command/check failed with:\n${snippet}\n\nDiagnose and fix the root cause in the workspace files now, then re-run verification.`,
-    };
-  }
-
-  // Gate 3: Auto-verify edited/created files before ending turn
-  if (filesWrittenByTools.size > 0 && !brainState.verifiedAfterLastEdit && !brainState.autoVerifyRan) {
+  // Gate 1: Auto-verify edited/created files. Runs whenever there are
+  // unverified edits — not one-shot — so a failed verify followed by a fix
+  // attempt is always re-checked, and a failed verify is never forgotten.
+  if (filesWrittenByTools.size > 0 && !brainState.verifiedAfterLastEdit) {
     brainState.autoVerifyRan = true;
     const gateId = `brain_verify_${turn}_${Date.now()}`;
     onEvent?.({
@@ -441,22 +799,173 @@ export async function evaluateBrainCompletionGate(params: {
       source: 'auto-verify',
     });
 
-    if (report.ok) {
-      brainState.verifiedAfterLastEdit = true;
-      return { shouldContinue: false };
-    }
-
-    if (brainState.autoFixNudges < 2) {
+    if (!report.ok) {
       brainState.autoFixNudges++;
+      if (canContinue) {
+        onEvent?.({
+          type: 'status',
+          text: 'Brain found syntax/type issues — auto-patching now…',
+        });
+        return {
+          shouldContinue: true,
+          correctionPrompt: `Automated verification found issues in your generated/edited files:\n${report.summary}\n\nFix every reported error cleanly right now and call verify_workspace to confirm 0 errors. Do not claim the task is complete until verification passes.`,
+        };
+      }
+      return {
+        shouldContinue: false,
+        incomplete: true,
+        reason: `Verification failed and the turn budget is exhausted: ${report.summary}`,
+        remainingTodos: remainingTitles,
+      };
+    }
+    brainState.verifiedAfterLastEdit = true;
+  }
+
+  // Gate 2: Unresolved failed command
+  if (brainState.lastFailedCommand) {
+    brainState.autoFixNudges++;
+    const snippet = brainState.lastFailedCommand.slice(0, 2200);
+    if (canContinue) {
+      brainState.lastFailedCommand = null;
       onEvent?.({
         type: 'status',
-        text: 'Brain found syntax/type issues — auto-patching now…',
+        text: 'Brain detected failed command — diagnosing & auto-fixing…',
       });
       return {
         shouldContinue: true,
-        correctionPrompt: `Automated verification found issues in your generated/edited files:\n${report.summary}\n\nFix every reported error cleanly right now and call verify_workspace to confirm 0 errors.`,
+        correctionPrompt: `The previous command/check failed with:\n${snippet}\n\nDiagnose and fix the root cause in the workspace files now, then re-run verification.`,
       };
     }
+    return {
+      shouldContinue: false,
+      incomplete: true,
+      reason: `A command/check failed and could not be resolved: ${snippet.slice(0, 400)}`,
+      remainingTodos: remainingTitles,
+    };
+  }
+
+  // Gate 3: Incomplete plan steps (from todowrite OR a markdown plan)
+  if (remainingTodos.length > 0) {
+    brainState.continueNudges++;
+    if (canContinue) {
+      const preview = remainingTodos
+        .slice(0, 8)
+        .map((t) => `- ${t.title}`)
+        .join('\n');
+      onEvent?.({
+        type: 'status',
+        text: `Brain: ${remainingTodos.length} plan step(s) still unfinished — continuing…`,
+      });
+      return {
+        shouldContinue: true,
+        correctionPrompt: `You still have ${remainingTodos.length} incomplete step(s) in your plan/checklist:\n${preview}\n\nContinue implementing them completely right now inside "${workspaceDir}" without asking the user. A plan alone is NOT a finished task. Use write_file/edit_file for the actual work, and mark each finished step as completed in todowrite.`,
+      };
+    }
+    return {
+      shouldContinue: false,
+      incomplete: true,
+      reason: `${remainingTodos.length} plan step(s) were never implemented before the turn budget ran out.`,
+      remainingTodos: remainingTitles,
+    };
+  }
+
+  // Gate 4: Constitution lint (#14) — deterministic check of the files this
+  // run wrote against the workspace's explicit never/must-not rules.
+  if (filesWrittenByTools.size > 0 && brainState.constitutionPassedAtEpoch < brainState.editEpoch) {
+    const violations = lintConstitution(workspaceDir, Array.from(filesWrittenByTools));
+    if (violations.length > 0) {
+      if (canContinue) {
+        onEvent?.({ type: 'status', text: 'Brain: constitution violation detected — sending back to fix…' });
+        return {
+          shouldContinue: true,
+          correctionPrompt: `Your changes violate the project constitution (MONOAGENT.md):\n${formatConstitutionViolations(violations)}\n\nRemove every banned construct from the files you wrote and re-verify. The constitution is not advisory — the run cannot complete while a violation stands.`,
+        };
+      }
+      return {
+        shouldContinue: false,
+        incomplete: true,
+        reason: `Constitution violations remain: ${formatConstitutionViolations(violations)}`,
+        remainingTodos: remainingTitles,
+      };
+    }
+    brainState.constitutionPassedAtEpoch = brainState.editEpoch;
+  }
+
+  // Gate 5: Blocking Stop hooks (#1) — user/project Stop hooks (e.g. the
+  // project's own test suite) run INSIDE the gate; a non-zero exit vetoes
+  // completion and the hook output becomes the correction prompt.
+  if (stopGateHook && brainState.editEpoch > 0 && brainState.stopGatePassedAtEpoch < brainState.editEpoch) {
+    const verdict = await stopGateHook(workspaceDir).catch(() => null);
+    if (verdict && verdict.blocked) {
+      const snippet = verdict.output.slice(0, 2200);
+      if (canContinue) {
+        onEvent?.({ type: 'status', text: 'Brain: Stop hook failed — the run cannot complete yet…' });
+        return {
+          shouldContinue: true,
+          correctionPrompt: `A project Stop hook (e.g. the project's own checks/tests) FAILED, so this run cannot be marked complete:\n${snippet}\n\nFix the underlying problem in the workspace files now, then finish again — the Stop hooks will be re-run.`,
+        };
+      }
+      return {
+        shouldContinue: false,
+        incomplete: true,
+        reason: `Stop hook blocked completion: ${snippet.slice(0, 400)}`,
+        remainingTodos: remainingTitles,
+      };
+    }
+    brainState.stopGatePassedAtEpoch = brainState.editEpoch;
+  }
+
+  // Gate 6: Preview console check (#4) — when the run touched web files and
+  // a preview provider is available, the agent must have run preview_console
+  // with a clean (error-free) result after its last edit.
+  if (previewGateHook && brainState.previewCleanAtEpoch < brainState.editEpoch) {
+    const info = await previewGateHook({
+      workspaceDir,
+      filesChanged: Array.from(filesWrittenByTools),
+    }).catch(() => null);
+    if (info && info.available && info.webFilesTouched) {
+      if (canContinue) {
+        onEvent?.({ type: 'status', text: 'Brain: web output not yet preview-verified — checking the built page…' });
+        return {
+          shouldContinue: true,
+          correctionPrompt: `You changed web files but have not verified the result in the preview. Call preview_start, then preview_console, and fix every console error or runtime failure you find. The run can only complete after a preview_console result with 0 errors following your last edit.`,
+        };
+      }
+      return {
+        shouldContinue: false,
+        incomplete: true,
+        reason: 'Web files were changed but never preview-verified (no clean preview_console result).',
+        remainingTodos: remainingTitles,
+      };
+    }
+    brainState.previewCleanAtEpoch = brainState.editEpoch;
+  }
+
+  // Gate 7: Cross-model review (#8) — a different role model reviews the
+  // actual diff; blocking findings reopen the run with the findings as the
+  // correction prompt.
+  if (reviewGateHook && filesWrittenByTools.size > 0 && brainState.reviewPassedAtEpoch < brainState.editEpoch) {
+    const verdict = await reviewGateHook({
+      workspaceDir,
+      filesChanged: Array.from(filesWrittenByTools),
+    }).catch(() => null);
+    if (verdict && verdict.blocking) {
+      const snippet = verdict.findings.slice(0, 2200);
+      if (canContinue) {
+        onEvent?.({ type: 'status', text: 'Brain: reviewer found blocking issues — sending back to fix…' });
+        return {
+          shouldContinue: true,
+          correctionPrompt: `An independent reviewer model examined your diff and reported BLOCKING findings:\n${snippet}\n\nAddress every blocking finding in the code now, then re-verify. Do not argue with the review — fix the code or, if a finding is factually wrong, make the code clearly correct so a re-review passes.`,
+        };
+      }
+      return {
+        shouldContinue: false,
+        incomplete: true,
+        reason: `Reviewer blocking findings remain: ${snippet.slice(0, 400)}`,
+        remainingTodos: remainingTitles,
+      };
+    }
+    brainState.reviewPassedAtEpoch = brainState.editEpoch;
   }
 
   return { shouldContinue: false };

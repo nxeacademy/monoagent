@@ -126,6 +126,30 @@ export class HooksService {
     return { blocked, outputs };
   }
 
+  /**
+   * Gate variant used by the agent completion gate for the Stop event:
+   * ANY enabled Stop hook that exits non-zero BLOCKS completion (Claude
+   * Code's exit-code-2 contract), and its output is returned so the caller
+   * can feed it back to the model as the correction prompt. Stop hooks are
+   * usually project test suites, so they get a much longer timeout than
+   * the interactive hook events.
+   */
+  async runGate(
+    event: HookEvent,
+    payload: HookRunPayload,
+    timeoutMs = 120_000
+  ): Promise<HookRunResult> {
+    const matching = this.loadHooks().filter((h) => h.enabled && h.event === event);
+    const outputs: string[] = [];
+    let blocked = false;
+    for (const hook of matching) {
+      const outcome = await this.runOne(hook, event, payload, timeoutMs);
+      if (outcome.output.length > 0) outputs.push(outcome.output);
+      if (outcome.failed) blocked = true;
+    }
+    return { blocked, outputs };
+  }
+
   // -------------------------------------------------------------- Internals
 
   private configFile(): string | null {
@@ -151,7 +175,12 @@ export class HooksService {
     }
   }
 
-  private runOne(hook: HookDef, event: HookEvent, payload: HookRunPayload): Promise<SingleHookOutcome> {
+  private runOne(
+    hook: HookDef,
+    event: HookEvent,
+    payload: HookRunPayload,
+    timeoutMs: number = HOOK_TIMEOUT_MS
+  ): Promise<SingleHookOutcome> {
     return new Promise<SingleHookOutcome>((resolve) => {
       const env: NodeJS.ProcessEnv = {
         ...process.env,
@@ -163,7 +192,7 @@ export class HooksService {
         hook.command,
         {
           cwd: this.workspaceRoot ?? undefined,
-          timeout: HOOK_TIMEOUT_MS,
+          timeout: timeoutMs,
           maxBuffer: HOOK_MAX_BUFFER,
           windowsHide: true,
           env,

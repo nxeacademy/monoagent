@@ -1,0 +1,9 @@
+{
+  "id": "write-missing-tests",
+  "title": "Write tests for an untested module",
+  "files": {
+    "slug.js": "export function slugify(s) {\n  return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, \"-\").replace(/^-+|-+$/g, \"\");\n}\n"
+  },
+  "prompt": "slug.js has no tests. Create slug.test.mjs with at least 3 node:test cases covering: basic words, punctuation collapsing, and leading/trailing separators. Run the tests to verify they pass.",
+  "verify": "test -f slug.test.mjs && node --test slug.test.mjs && [ $(grep -c \"test(\" slug.test.mjs) -ge 3 ]"
+}

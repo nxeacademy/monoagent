@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { inspectShellCommand, inspectFilePath } from './tool-inspector';
 
 export interface SandboxVerdict {
   allowed: boolean;
@@ -19,9 +20,23 @@ export class SandboxService {
     this.workspaceRoot = root ? path.normalize(root) : '';
   }
 
+  /** Path-level inspection (#19): credential/system paths are not allowed
+   *  through the sandbox without human approval (this boolean API maps
+   *  "ask" to blocked-with-reason; the approval flow lives in the gate). */
+  public checkPath(filePath: string): SandboxVerdict {
+    const finding = inspectFilePath(filePath);
+    if (finding.verdict === 'allow') return { allowed: true };
+    return { allowed: false, reason: `Inspector [${finding.rule}]: ${finding.reason}` };
+  }
+
   public checkCommand(command: string): SandboxVerdict {
     const cmd = (command || '').trim();
     if (!cmd) return { allowed: false, reason: 'Empty command.' };
+    // Independent inspector layer (#19): hard-deny patterns block here too.
+    const finding = inspectShellCommand(cmd);
+    if (finding.verdict === 'deny') {
+      return { allowed: false, reason: `Inspector [${finding.rule}]: ${finding.reason}` };
+    }
     const lower = cmd.toLowerCase();
 
     const hardBlocks: Array<[RegExp, string]> = [

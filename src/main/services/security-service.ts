@@ -74,7 +74,22 @@ export class SecurityService extends EventEmitter {
     };
 
     return new Promise((resolve) => {
-      this.pendingApprovals.set(id, { request, resolve });
+      // Safety timeout: if no UI ever answers (window closed, modal lost),
+      // the command is denied after 5 minutes instead of hanging the run.
+      const timer = setTimeout(() => {
+        if (this.pendingApprovals.delete(id)) {
+          request.status = 'rejected';
+          resolve(false);
+        }
+      }, 5 * 60 * 1000);
+      if (typeof (timer as any).unref === 'function') (timer as any).unref();
+      this.pendingApprovals.set(id, {
+        request,
+        resolve: (approved: boolean) => {
+          clearTimeout(timer);
+          resolve(approved);
+        },
+      });
       this.emit('approval-needed', request);
     });
   }

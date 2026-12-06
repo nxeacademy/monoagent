@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { getAgentIgnore } from './agent-ignore';
 import * as path from 'path';
 import { execFile } from 'child_process';
 
@@ -61,6 +62,7 @@ export class SearchService {
   ): Promise<SearchResult | null> {
     const rg = resolveRipgrep();
     if (!rg) return null;
+    const rgIgnore = getAgentIgnore(workspaceRoot);
     const { query, isCaseSensitive = false, isWholeWord = false, isRegex = false, maxResults = 200 } = options;
     let pattern = query;
     if (!isRegex) pattern = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -99,6 +101,7 @@ export class SearchService {
               }
               if (evt.type !== 'match') continue;
               const filePath = path.resolve(workspaceRoot, evt.data.path.text);
+              if (rgIgnore.isIgnoredWithAncestors(filePath)) continue; // .monoagentignore
               const relPath = path.relative(workspaceRoot, filePath).replace(/\\/g, '/');
               const lineText = String(evt.data.lines?.text || '').replace(/\n$/, '');
               for (const sub of evt.data.submatches || []) {
@@ -156,6 +159,7 @@ export class SearchService {
 
     const matches: SearchMatch[] = [];
     const matchedFiles = new Set<string>();
+    const searchIgnore = getAgentIgnore(workspaceRoot);
 
     const traverse = (dir: string) => {
       if (matches.length >= maxResults) return;
@@ -171,6 +175,7 @@ export class SearchService {
         if (matches.length >= maxResults) break;
 
         const fullPath = path.join(dir, entry.name);
+        if (searchIgnore.isIgnored(fullPath, entry.isDirectory())) continue;
 
         if (entry.isDirectory()) {
           if (!IGNORED_DIRS.has(entry.name) && !entry.name.startsWith('.')) {

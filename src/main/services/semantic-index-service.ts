@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { getAgentIgnore } from './agent-ignore';
 import * as path from 'path';
 import * as crypto from 'crypto';
 
@@ -514,8 +515,10 @@ export class SemanticIndexService {
     } catch {
       return list;
     }
+    const ignore = getAgentIgnore(this.workspaceRoot || dir);
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
+      if (ignore.isIgnored(full, entry.isDirectory())) continue;
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) this.collectFiles(full, list);
       } else if (entry.isFile()) {

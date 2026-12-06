@@ -2,6 +2,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as crypto from 'crypto';
 import { GitRepoStatus, GitFileStatus, GitCommit } from '../../shared/types';
 
 const rawExecAsync = promisify(exec);
@@ -11,6 +12,99 @@ const execAsync = async (cmd: string, opts?: any): Promise<{ stdout: string; std
 };
 
 export class GitService {
+  // ------------------------------------------------------------ Shadow git
+  // Best-agent #5 (Roo checkpoints pattern): a private shadow repository
+  // per workspace, stored OUTSIDE the workspace, so checkpoints and
+  // rollback work even in folders that are not git repositories.
+  private shadowBaseDir: string | null = null;
+
+  public setShadowBaseDir(dir: string): void {
+    this.shadowBaseDir = dir;
+  }
+
+  public shadowDirFor(cwd: string): string | null {
+    if (!this.shadowBaseDir) return null;
+    const key = crypto.createHash('sha1').update(path.resolve(cwd)).digest('hex').slice(0, 16);
+    return path.join(this.shadowBaseDir, key);
+  }
+
+  public async isGitRepo(cwd: string): Promise<boolean> {
+    try {
+      await execAsync('git rev-parse --is-inside-work-tree', { cwd });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async shadowGit(cwd: string, args: string): Promise<{ stdout: string; stderr: string }> {
+    const shadow = this.shadowDirFor(cwd);
+    if (!shadow) throw new Error('shadow base dir not configured');
+    return execAsync(`git --git-dir="${shadow}" --work-tree="${cwd}" ${args}`, { cwd });
+  }
+
+  private async ensureShadowRepo(cwd: string): Promise<boolean> {
+    const shadow = this.shadowDirFor(cwd);
+    if (!shadow) return false;
+    try {
+      if (!fs.existsSync(path.join(shadow, 'HEAD'))) {
+        fs.mkdirSync(shadow, { recursive: true });
+        // Bare: the shadow dir is a pure GIT_DIR; the workspace stays the
+        // work tree via --work-tree on every operation.
+        await execAsync(`git init --bare "${shadow}"`, {});
+        await this.shadowGit(cwd, 'config user.email "monoagent@localhost"');
+        await this.shadowGit(cwd, 'config user.name "MonoAgent"');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Checkpoint into the shadow repo; works in non-git folders. */
+  public async createShadowCheckpoint(cwd: string, description: string): Promise<string | null> {
+    try {
+      if (!(await this.ensureShadowRepo(cwd))) return null;
+      await this.shadowGit(cwd, 'add -A');
+      const { stdout: statusOut } = await this.shadowGit(cwd, 'status --porcelain');
+      const msg = `monoagent: checkpoint [${new Date().toISOString()}] - ${description.replace(/"/g, '\\"')}`;
+      if (statusOut.trim().length > 0) {
+        await this.shadowGit(cwd, `commit -m "${msg}"`).catch(() => {});
+      } else {
+        // Nothing to commit: if the repo has no HEAD yet (empty workspace),
+        // an empty commit still gives the checkpoint a hash to revert to.
+        const hasHead = await this.shadowGit(cwd, 'rev-parse HEAD').then(() => true).catch(() => false);
+        if (!hasHead) await this.shadowGit(cwd, `commit --allow-empty -m "${msg}"`).catch(() => {});
+      }
+      const { stdout } = await this.shadowGit(cwd, 'rev-parse HEAD');
+      return stdout.trim() || null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async rollbackShadowCheckpoint(cwd: string, commitHash: string): Promise<boolean> {
+    try {
+      if (!this.shadowDirFor(cwd) || !fs.existsSync(path.join(this.shadowDirFor(cwd)!, 'HEAD'))) return false;
+      await this.shadowGit(cwd, `reset --hard "${commitHash}"`);
+      await this.shadowGit(cwd, 'clean -fd').catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async getShadowFileAtCommit(cwd: string, commitHash: string, filePath: string): Promise<string> {
+    try {
+      const rel = path.relative(path.resolve(cwd), path.resolve(cwd, filePath)).replace(/\\/g, '/');
+      if (!rel || rel.startsWith('..')) return '';
+      const { stdout } = await this.shadowGit(cwd, `show "${commitHash}:${rel}"`);
+      return stdout;
+    } catch {
+      return '';
+    }
+  }
+
   public async getLog(cwd: string, limit = 10): Promise<GitCommit[]> {
     try {
       const { stdout } = await execAsync(`git log -n ${limit} --pretty=format:"%H|%h|%s|%an|%cr"`, { cwd });
@@ -149,6 +243,11 @@ export class GitService {
   }
 
   public async createCheckpoint(cwd: string, description: string): Promise<string | null> {
+    // Git workspaces keep the project-git behaviour; every other folder
+    // gets a shadow-git checkpoint so rollback always works (#5).
+    if (!(await this.isGitRepo(cwd))) {
+      return this.createShadowCheckpoint(cwd, description);
+    }
     try {
       const { stdout: statusOut } = await execAsync('git status --porcelain', { cwd });
       if (statusOut.trim().length > 0) {
@@ -159,7 +258,7 @@ export class GitService {
       const { stdout } = await execAsync('git rev-parse HEAD', { cwd });
       return stdout.trim() || null;
     } catch {
-      return null;
+      return this.createShadowCheckpoint(cwd, description);
     }
   }
 
@@ -187,8 +286,9 @@ export class GitService {
         const { stdout } = await execAsync(`git show "${commitHash}:${relPosix}"`, { cwd: normCwd });
         original = stdout;
       } catch {
-        // File did not exist at checkpoint (newly created during turn)
-        original = '';
+        // Not in the project repo — try the shadow repo (#5), else the file
+        // did not exist at checkpoint time (newly created during the turn).
+        original = await this.getShadowFileAtCommit(normCwd, commitHash, relPosix).catch(() => '');
       }
     }
 
@@ -196,6 +296,11 @@ export class GitService {
   }
 
   public async rollbackCheckpoint(cwd: string, commitHash?: string): Promise<boolean> {
+    // Non-git folders roll back through the shadow repo (#5).
+    if (!(await this.isGitRepo(cwd))) {
+      if (!commitHash) return false;
+      return this.rollbackShadowCheckpoint(cwd, commitHash);
+    }
     try {
       if (commitHash) {
         await execAsync(`git reset --hard "${commitHash}"`, { cwd });
@@ -205,6 +310,9 @@ export class GitService {
       }
       return true;
     } catch {
+      // The hash may belong to the shadow repo (workspace became a repo
+      // after the checkpoint was taken) — try it before giving up.
+      if (commitHash) return this.rollbackShadowCheckpoint(cwd, commitHash);
       return false;
     }
   }

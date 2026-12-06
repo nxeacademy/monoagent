@@ -1,0 +1,9 @@
+{
+  "id": "fix-sql-join",
+  "title": "Fix a SQL query (missing JOIN condition)",
+  "files": {
+    "report.sql": "-- Total spend per customer\nSELECT c.name, SUM(o.total) AS spend\nFROM customers c\nJOIN orders o\nGROUP BY c.name;\n"
+  },
+  "prompt": "report.sql joins customers and orders without a join condition, producing a cross join. Fix the query to join orders to customers on customer id (orders.customer_id = customers.id). Keep the SELECT list and grouping unchanged.",
+  "verify": "grep -Eiq \"on\\s+o\\.customer_id\\s*=\\s*c\\.id|on\\s+orders\\.customer_id\\s*=\\s*customers\\.id|using\\s*\\(\\s*(customer_)?id\\s*\\)\" report.sql"
+}

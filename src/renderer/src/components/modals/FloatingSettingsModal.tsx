@@ -28,6 +28,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useAgentStore } from '../../store/agentStore';
 import { useAuthStore } from '../../store/authStore';
 import { ModelSelectorPopover } from '../chat/ModelSelectorPopover';
+import { AgentConfigSection } from './AgentConfigSection';
 import { AboutModal } from './AboutModal';
 import { sound } from '../../utils/audioFeedback';
 import { SPECIALIST_REGISTRY } from '@shared/specialists';
@@ -492,6 +493,8 @@ export const FloatingSettingsModal: React.FC = () => {
                       </div>
                     ))}
                   </div>
+
+                  <AgentConfigSection />
                 </div>
               </div>
             )}

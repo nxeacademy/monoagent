@@ -31,7 +31,8 @@ export const monoagentAPI = {
       model?: string,
       images?: string[],
       history?: Array<{ role: 'user' | 'assistant'; content: string }>,
-      specialistRole?: string
+      specialistRole?: string,
+      agentMode?: string
     ) =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_RUN_PROMPT, {
         projectPath,
@@ -40,6 +41,7 @@ export const monoagentAPI = {
         images,
         history,
         specialistRole,
+        agentMode,
       }),
     syncWorkspaceFiles: (projectPath: string, text: string, prompt?: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_SYNC_FILES, { projectPath, text, prompt }),
@@ -131,6 +133,31 @@ export const monoagentAPI = {
       filePath: string
     ): Promise<{ original: string; current: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.GIT_SHOW_FILE, { cwd, commitHash, filePath }),
+  },
+
+  // ACP client (#18): run a prompt on an external ACP agent
+  acp: {
+    run: (opts: { command: string; args?: string[]; cwd: string; prompt: string }) =>
+      ipcRenderer.invoke('acp:run', opts),
+  },
+
+  // Agent config transfer (#17): export/import one JSON (no API keys)
+  config: {
+    export: () => ipcRenderer.invoke('config:export'),
+    import: (jsonText: string) => ipcRenderer.invoke('config:import', jsonText),
+  },
+
+  // Recipes (#15): list + render parameterised workflows
+  recipes: {
+    list: () => ipcRenderer.invoke('recipes:list'),
+    render: (id: string, overrides?: Record<string, string>) => ipcRenderer.invoke('recipes:render', { id, overrides }),
+  },
+
+  // Run trajectories (#9): list, replay, export-as-eval-case
+  trajectories: {
+    list: () => ipcRenderer.invoke('trajectory:list'),
+    get: (runId: string) => ipcRenderer.invoke('trajectory:get', runId),
+    exportEval: (runId: string) => ipcRenderer.invoke('trajectory:export-eval', runId),
   },
 
   // Memory & Projects & Persistent Chat Sessions
@@ -303,6 +330,9 @@ export const monoagentAPI = {
     schedulesRemove: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_REMOVE, id),
     schedulesRunNow: () => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_RUN_NOW),
     pluginsList: () => ipcRenderer.invoke(IPC_CHANNELS.PLUGINS_LIST),
+    pluginsExportBlock: (input: { blockType: string; name: string; description?: string; content: string }) =>
+      ipcRenderer.invoke('plugins:export-block', input),
+    pluginsImportBlock: (jsonText: string) => ipcRenderer.invoke('plugins:import-block', jsonText),
     pluginsInstall: (sourceDir: string) => ipcRenderer.invoke(IPC_CHANNELS.PLUGINS_INSTALL, sourceDir),
     pluginsToggle: (id: string, enabled: boolean) =>
       ipcRenderer.invoke(IPC_CHANNELS.PLUGINS_TOGGLE, { id, enabled }),

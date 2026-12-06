@@ -26,6 +26,11 @@ export const ChatPanel: React.FC = () => {
     currentToolCalls,
     activeTurnTouchedFiles,
     currentTaskSteps,
+    runBudget,
+    lastKeyRotation,
+    interruptedRun,
+    resumeInterruptedRun,
+    dismissInterruptedRun,
     queuedPrompts,
     abortPrompt,
     editAndResend,
@@ -205,12 +210,17 @@ export const ChatPanel: React.FC = () => {
         if (ok) {
           await useWorkspaceStore.getState().refreshFileTree();
           sound.playSuccess();
+          // Combined rewind (#5): the conversation is rewound together
+          // with the code — the turn that owned this checkpoint (and
+          // everything after it) is removed from the session.
+          const rewound = hash ? useAgentStore.getState().rewindToCheckpoint(hash) : false;
           useAgentStore.getState().addMessage({
             id: `msg_rollback_${Date.now()}`,
             sessionId: useAgentStore.getState().sessionId,
             role: 'system',
-            content:
-              '↩️ **Workspace Rolled Back Successfully:** All files touched during that turn have been restored cleanly to the pre-turn checkpoint.',
+            content: rewound
+              ? '↩️ **Rewound to the pre-turn checkpoint:** workspace files were restored and the conversation was rewound with them — that turn and everything after it were removed.'
+              : '↩️ **Workspace Rolled Back Successfully:** All files touched during that turn have been restored cleanly to the pre-turn checkpoint.',
             timestamp: Date.now(),
           });
         }
@@ -347,6 +357,31 @@ export const ChatPanel: React.FC = () => {
         }}
       />
 
+      {/* Crash-safe resume banner (#13) */}
+      {interruptedRun && (
+        <div className="relative px-3 py-2 border-b border-amber-400/30 bg-amber-500/10 flex items-center justify-between gap-2 z-20">
+          <span className="text-[11px] text-amber-200 truncate">
+            ⚠ The previous run was interrupted (the app closed mid-task): “{interruptedRun.prompt.slice(0, 80)}”
+          </span>
+          <span className="flex gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => resumeInterruptedRun()}
+              className="px-2 py-0.5 rounded bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-amber-100 text-[10px] cursor-pointer"
+            >
+              Resume
+            </button>
+            <button
+              type="button"
+              onClick={() => dismissInterruptedRun()}
+              className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.09] border border-white/15 text-slate-300 text-[10px] cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </span>
+        </div>
+      )}
+
       {/* Live Todo Panel — pinned in the fixed header area (never scrolls) */}
       <LiveTodoPanel />
 
@@ -368,6 +403,17 @@ export const ChatPanel: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {runBudget && (
+              <span className="px-1.5 py-0.2 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-[9px]" title="Live run budget: turn, estimated context size, compaction state">
+                turn {runBudget.turn}/{runBudget.maxTurns} · ~{Math.round(runBudget.estContextTokens / 100) / 10}k ctx
+                {runBudget.compacted ? ' · compacted' : ''}
+              </span>
+            )}
+            {lastKeyRotation && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/35 text-amber-200 text-[9px]" title={`NVIDIA key rotated: ${lastKeyRotation.reason}`}>
+                key rotated · {lastKeyRotation.reason}
+              </span>
+            )}
             {queuedPrompts.length > 0 && (
               <span className="px-1.5 py-0.2 rounded bg-violet-500/20 border border-violet-400/35 text-violet-200 text-[9px]">
                 +{queuedPrompts.length} queued

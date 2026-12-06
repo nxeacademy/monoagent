@@ -1,5 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
+import { tryResolveInsideWorkspace } from './path-jail';
+import { getAgentIgnore } from './agent-ignore';
 
 export interface ExtractedCodeFile {
   relativePath: string;
@@ -33,7 +35,14 @@ export class CodeArtifactWriter {
 
       // Check if fenceTag has filename e.g. ```html index.html or ```js:main.js or ```css styles.css
       if (!candidatePath && fenceTag) {
-        const fenceMatch = fenceTag.match(/(?:file[:=]|\b)([a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9]+)/i);
+        // Never extract from a fence tag containing a `..` segment: the \b in
+        // the pattern below would otherwise match the SUFFIX of a traversal
+        // path (../../evil.txt -> evil.txt) and silently launder it into an
+        // in-workspace write instead of refusing it (Finding E-1).
+        const hasTraversal = /(^|[/\\])\.\.([/\\]|$)/.test(fenceTag);
+        const fenceMatch = hasTraversal
+          ? null
+          : fenceTag.match(/(?:file[:=]|\b)([a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9]+)/i);
         if (fenceMatch) {
           candidatePath = fenceMatch[1];
         }
@@ -85,10 +94,12 @@ export class CodeArtifactWriter {
       if (cleanRel.startsWith('workspace/')) cleanRel = cleanRel.replace(/^workspace\//, '');
       if (cleanRel.includes('..')) continue; // Prevent directory traversal
 
-      const absPath = path.resolve(normDir, cleanRel);
-
-      // Verify containment within workspace
-      if (!absPath.toLowerCase().startsWith(normDir.toLowerCase())) continue;
+      // Workspace jail (Finding E-1): shared containment incl. symlink
+      // resolution — replaces the old prefix-string check, which also
+      // wrongly accepted sibling prefixes (e.g. /tmp/ws2 for root /tmp/ws).
+      const absPath = tryResolveInsideWorkspace(normDir, cleanRel);
+      if (!absPath) continue;
+      if (getAgentIgnore(normDir).isIgnoredWithAncestors(absPath)) continue; // .monoagentignore
 
       if (!seenPaths.has(absPath) && codeContent.trim().length > 0) {
         seenPaths.add(absPath);
@@ -111,8 +122,9 @@ export class CodeArtifactWriter {
       let cleanRel = candidatePath.replace(/^[/\\]+/, '').replace(/\\/g, '/');
       if (cleanRel.startsWith('workspace/')) cleanRel = cleanRel.replace(/^workspace\//, '');
       if (cleanRel.includes('..')) continue;
-      const absPath = path.resolve(normDir, cleanRel);
-      if (!absPath.toLowerCase().startsWith(normDir.toLowerCase())) continue;
+      const absPath = tryResolveInsideWorkspace(normDir, cleanRel);
+      if (!absPath) continue;
+      if (getAgentIgnore(normDir).isIgnoredWithAncestors(absPath)) continue; // .monoagentignore
       if (!seenPaths.has(absPath) && codeContent.trim().length > 0) {
         seenPaths.add(absPath);
         results.push({

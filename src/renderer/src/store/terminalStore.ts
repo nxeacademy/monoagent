@@ -33,14 +33,15 @@ interface TerminalState {
 }
 
 export const useTerminalStore = create<TerminalState>((set, get) => ({
+  // The seeded tab must NOT hardcode a platform shell: on Linux a
+  // 'powershell.exe' tab is wrong (title and spawn request both). Empty
+  // shell = platform default; loadShells() adopts the real first shell
+  // (name + path) into the untouched seed tab once main reports it.
   tabs: [
-    { id: 'term_1', title: 'PowerShell', shell: 'powershell.exe' },
+    { id: 'term_1', title: 'Terminal', shell: '' },
   ],
   activeTabId: 'term_1',
-  availableShells: [
-    { id: 'powershell', name: 'PowerShell', shell: 'powershell.exe' },
-    { id: 'cmd', name: 'Command Prompt', shell: 'cmd.exe' },
-  ],
+  availableShells: [],
   fontSize: 12,
   previewUrl: 'http://127.0.0.1:3000',
   devServerRunning: false,
@@ -57,26 +58,44 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     try {
       const shells = await window.monoagent.pty.getShells();
       if (shells && shells.length > 0) {
-        set({ availableShells: shells });
+        set((state) => ({
+          availableShells: shells,
+          // Adopt the real default shell into any tab still on the neutral
+          // placeholder (empty shell), so the first tab is titled/spawned
+          // with an actually available shell on every platform.
+          tabs: state.tabs.map((t) =>
+            t.shell === '' ? { ...t, shell: shells[0].shell, title: shells[0].name } : t
+          ),
+        }));
       }
     } catch (e) {
       // ignore
     }
   },
 
-  createTab: async (cwd: string, shell = 'powershell.exe', customTitle?: string) => {
+  createTab: async (cwd: string, shell?: string, customTitle?: string) => {
     const id = `term_${Date.now()}`;
+    // Default shell comes from the platform list reported by the main
+    // process (PowerShell first on Windows; bash/zsh elsewhere) instead of a
+    // hardcoded powershell.exe, which does not exist off Windows.
+    const shells = get().availableShells;
+    const entry = shell
+      ? shells.find((s) => s.shell === shell)
+      : shells[0];
+    const resolvedShell = shell || entry?.shell;
     let title = customTitle;
     if (!title) {
-      if (shell.includes('cmd')) title = 'CMD';
-      else if (shell.includes('bash')) title = 'Git Bash';
-      else title = 'PowerShell';
+      if (entry?.name) title = entry.name;
+      else if (resolvedShell?.includes('cmd')) title = 'CMD';
+      else if (resolvedShell?.includes('bash')) title = 'Bash';
+      else if (resolvedShell?.includes('zsh')) title = 'Zsh';
+      else title = 'Terminal';
     }
 
-    await window.monoagent.pty.create(id, cwd, shell);
+    await window.monoagent.pty.create(id, cwd, resolvedShell);
 
     set((state) => ({
-      tabs: [...state.tabs, { id, title: title!, shell }],
+      tabs: [...state.tabs, { id, title: title!, shell: resolvedShell || '' }],
       activeTabId: id,
     }));
 

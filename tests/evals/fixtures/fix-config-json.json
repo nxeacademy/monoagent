@@ -1,0 +1,9 @@
+{
+  "id": "fix-config-json",
+  "title": "Repair an invalid config JSON",
+  "files": {
+    "config.json": "{\n  \"name\": \"demo\",\n  \"port\": 8080,\n  \"features\": [\"auth\", \"billing\",],\n  \"debug\": true\n}\n"
+  },
+  "prompt": "config.json is not valid JSON (trailing comma). Fix it so it parses, keeping all keys and values identical. Verify by parsing it with node.",
+  "verify": "node -e \"const c=require('./config.json'); if(c.port!==8080||c.features.length!==2) process.exit(1)\""
+}

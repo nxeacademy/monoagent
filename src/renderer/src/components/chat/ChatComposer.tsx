@@ -47,6 +47,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     sendPrompt,
     abortPrompt,
     setActiveSpecialist,
+    agentMode,
+    setAgentMode,
     createNewSession,
   } = useAgentStore();
 
@@ -580,6 +582,32 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               )}
             </div>
           )}
+
+          {/* Agent Mode switcher (#20) */}
+          <div className="flex items-center gap-1.5 px-0.5">
+            <span className="text-[9.5px] font-mono text-slate-500 uppercase tracking-wider">Mode</span>
+            {(
+              [
+                ['orchestrator', 'Orchestrator', 'All tools'],
+                ['architect', 'Architect', 'Read-only — plans, no edits'],
+                ['debug', 'Debug', 'Read + shell, no file edits'],
+              ] as const
+            ).map(([mode, label, hint]) => (
+              <button
+                key={mode}
+                type="button"
+                title={hint}
+                onClick={() => setAgentMode(mode)}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition-colors ${
+                  agentMode === mode
+                    ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-100'
+                    : 'bg-white/[0.03] border-white/10 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           {/* Attached Images */}
           {attachedImages.length > 0 && (

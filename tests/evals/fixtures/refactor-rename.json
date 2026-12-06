@@ -1,0 +1,11 @@
+{
+  "id": "refactor-rename",
+  "title": "Rename a function across files",
+  "files": {
+    "mathx.js": "export function calcTotal(price, qty) { return price * qty; }\n",
+    "shop.js": "import { calcTotal } from './mathx.js';\nexport const total = calcTotal(10, 3);\n",
+    "shop.test.mjs": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { total } from './shop.js';\ntest('total', () => assert.equal(total, 30));\n"
+  },
+  "prompt": "Rename the function calcTotal to computeLineTotal everywhere it appears (definition and imports). Run the tests to verify nothing broke.",
+  "verify": "node --test shop.test.mjs && grep -q computeLineTotal mathx.js && ! grep -qw calcTotal mathx.js shop.js"
+}

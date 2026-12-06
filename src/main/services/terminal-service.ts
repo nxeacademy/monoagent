@@ -37,8 +37,13 @@ export class TerminalService extends EventEmitter {
         list.push({ id: 'gitbash', name: 'Git Bash', shell: gitBash });
       }
     } else {
-      list.push({ id: 'bash', name: 'Bash', shell: '/bin/bash' });
-      list.push({ id: 'zsh', name: 'Zsh', shell: '/bin/zsh' });
+      // Only offer shells that actually exist on this machine — offering a
+      // missing shell makes node-pty fail with execvp(3) errors.
+      if (fs.existsSync('/bin/bash')) list.push({ id: 'bash', name: 'Bash', shell: '/bin/bash' });
+      if (fs.existsSync('/bin/zsh')) list.push({ id: 'zsh', name: 'Zsh', shell: '/bin/zsh' });
+      if (list.length === 0 && fs.existsSync('/bin/sh')) {
+        list.push({ id: 'sh', name: 'Shell', shell: '/bin/sh' });
+      }
     }
     return list;
   }
@@ -49,6 +54,19 @@ export class TerminalService extends EventEmitter {
     }
 
     let defaultShell = shell || (process.platform === 'win32' ? 'powershell.exe' : 'bash');
+
+    // Platform sanity net: a Windows shell binary can never spawn off
+    // Windows (node-pty dies with execvp(3) failed) — fall back to an
+    // available POSIX shell. Windows behaviour is unchanged.
+    if (process.platform !== 'win32') {
+      if (/\.exe$/i.test(defaultShell) || /^[a-z]:\\/i.test(defaultShell)) {
+        defaultShell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+      } else if (defaultShell.startsWith('/') && !fs.existsSync(defaultShell)) {
+        defaultShell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+      } else if (!defaultShell.includes('/') && defaultShell !== 'bash' && defaultShell !== 'zsh' && defaultShell !== 'sh') {
+        defaultShell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+      }
+    }
 
     // Resolve shell aliases if needed
     if (process.platform === 'win32') {

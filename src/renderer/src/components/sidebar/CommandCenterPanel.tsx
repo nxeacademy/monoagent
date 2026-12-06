@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useAgentStore } from '../../store/agentStore';
+import { TrajectoriesSection } from './TrajectoriesSection';
+import { RecipesSection } from './RecipesSection';
+import { BlocksSection } from './BlocksSection';
+import { AcpSection } from './AcpSection';
 
 const F = () => (window as any).monoagent.features;
 const btn =
@@ -427,6 +431,9 @@ export const CommandCenterPanel: React.FC = () => {
               </div>
               {ghOut && <pre className="text-[11px] text-slate-300 whitespace-pre-wrap max-h-56 overflow-y-auto bg-black/30 rounded-lg p-2">{ghOut}</pre>}
             </div>
+            <RecipesSection />
+            <AcpSection />
+            <TrajectoriesSection />
           </>
         )}
 
@@ -500,6 +507,7 @@ export const CommandCenterPanel: React.FC = () => {
                 {plugins.length === 0 && <div className="text-[11px] text-slate-500">No plugins installed.</div>}
               </div>
             </div>
+            <BlocksSection onPluginsChanged={setPlugins} />
           </>
         )}
 

@@ -1,0 +1,10 @@
+{
+  "id": "fix-python-dedupe",
+  "title": "Fix order-preserving dedupe in Python",
+  "files": {
+    "dedupe.py": "def dedupe(items):\n    return list(set(items))\n",
+    "test_dedupe.py": "from dedupe import dedupe\n\ndef test_order():\n    assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]\n\ndef test_empty():\n    assert dedupe([]) == []\n\nif __name__ == \"__main__\":\n    test_order(); test_empty(); print(\"ok\")\n"
+  },
+  "prompt": "test_dedupe.py requires dedupe() to preserve first-seen order, but the current implementation uses a set. Fix dedupe.py and run the test file to verify.",
+  "verify": "python3 test_dedupe.py"
+}

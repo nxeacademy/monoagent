@@ -135,6 +135,10 @@ export interface AgentMessage {
   touchedFiles?: TouchedFile[];
   contextFiles?: ContextFileAttachment[];
   taskSteps?: TaskStep[];
+  /** Real outcome of the run that produced this message — set from the main
+   * process run result, never assumed. 'plan_ready' means a plan was produced
+   * but NOT implemented yet. */
+  runStatus?: 'completed' | 'incomplete' | 'failed' | 'plan_ready';
   diffReview?: DiffReview;
   images?: string[];
   checkpointHash?: string;
@@ -193,6 +197,10 @@ export interface AppSettings {
   nvidiaApiKeyMasked?: string;
   /** False when OS-level encryption (safeStorage) is unavailable; keys are then memory-only. */
   encryptionAvailable: boolean;
+  /** Auto-format files after the agent writes them (#12). */
+  autoFormatOnWrite?: boolean;
+  /** Custom formatter command template ({file} placeholder), #12. */
+  formatterCommand?: string;
 }
 
 export interface AgentSession {
